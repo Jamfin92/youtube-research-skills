@@ -30,6 +30,7 @@ CREATE TABLE IF NOT EXISTS channels (
     total_views INTEGER,
     video_count INTEGER,
     joined_date TEXT,
+    country TEXT,
     average_views INTEGER,
     median_views INTEGER,
     p25_views INTEGER,
@@ -104,6 +105,9 @@ class ResearchStore:
     def _init_db(self) -> None:
         with self._connect() as conn:
             conn.executescript(SCHEMA_SQL)
+            cols = {row["name"] for row in conn.execute("PRAGMA table_info(channels)").fetchall()}
+            if "country" not in cols:
+                conn.execute("ALTER TABLE channels ADD COLUMN country TEXT")
 
     def upsert_channel(self, channel: dict[str, Any], *, record_snapshot: bool = True) -> None:
         channel_id = channel.get("channelId")
@@ -120,13 +124,13 @@ class ResearchStore:
                 """
                 INSERT INTO channels (
                     channel_id, handle, title, description, avatar_url,
-                    subscribers, total_views, video_count, joined_date,
+                    subscribers, total_views, video_count, joined_date, country,
                     average_views, median_views, p25_views, p75_views,
                     most_viewed_video_views, views_to_subscribers_ratio,
                     variation_coefficient, positive_outliers_count,
                     uploads_per_month, average_duration_seconds,
                     topics_json, monetization_json, first_found_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(channel_id) DO UPDATE SET
                     handle = COALESCE(excluded.handle, channels.handle),
                     title = COALESCE(excluded.title, channels.title),
@@ -136,6 +140,7 @@ class ResearchStore:
                     total_views = COALESCE(excluded.total_views, channels.total_views),
                     video_count = COALESCE(excluded.video_count, channels.video_count),
                     joined_date = COALESCE(excluded.joined_date, channels.joined_date),
+                    country = COALESCE(excluded.country, channels.country),
                     average_views = COALESCE(excluded.average_views, channels.average_views),
                     median_views = COALESCE(excluded.median_views, channels.median_views),
                     p25_views = COALESCE(excluded.p25_views, channels.p25_views),
@@ -160,6 +165,7 @@ class ResearchStore:
                     channel.get("totalViews"),
                     channel.get("videoCount"),
                     channel.get("joinedDate"),
+                    channel.get("country"),
                     channel.get("averageViews"),
                     channel.get("medianViews"),
                     channel.get("p25Views"),
@@ -402,6 +408,7 @@ class ResearchStore:
             "totalViews": row["total_views"],
             "videoCount": row["video_count"],
             "joinedDate": row["joined_date"],
+            "country": row["country"],
             "averageViews": row["average_views"],
             "medianViews": row["median_views"],
             "p25Views": row["p25_views"],

@@ -129,7 +129,16 @@ class FakeBackend:
             ],
         }
 
-    async def search_videos_raw(self, query: str, *, limit=30, published_after=None, sort="relevance", language=None) -> list[dict[str, Any]]:
+    async def search_videos_raw(
+        self,
+        query: str,
+        *,
+        limit=30,
+        published_after=None,
+        recency=None,
+        sort="relevance",
+        language=None,
+    ) -> list[dict[str, Any]]:
         return [
             {
                 "id": "svid0000001",

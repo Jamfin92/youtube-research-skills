@@ -3,11 +3,21 @@
 from __future__ import annotations
 
 import json
+import logging
 from typing import Any
 
 from mcp.server.mcpserver import MCPServer
 
 from .analytics import YouTubeResearchService
+
+
+def _quiet_noisy_loggers() -> None:
+    """Keep third-party HTTP loggers at WARNING so MCP stdio stderr stays clean."""
+    for name in ("httpx", "httpcore"):
+        logging.getLogger(name).setLevel(logging.WARNING)
+
+
+_quiet_noisy_loggers()
 
 mcp = MCPServer(
     "youtube-research",
@@ -295,7 +305,7 @@ async def analyze_niche(
     language: str | None = None,
     assumed_low_rpm: float | None = None,
 ) -> str:
-    """Analyze a sampled niche cohort: median/p25/p75 views, small-channel vs large-channel reach, newcomers (when API key available), upload cadence, observed monetization, formula scores, and local snapshot momentum.
+    """Analyze a sampled niche cohort: median/p25/p75 views, small-channel vs large-channel reach, newcomers vs established, upload cadence, observed monetization, formula scores, and local snapshot momentum.
 
     Provide exactly one of query or related_channel_id.
     """

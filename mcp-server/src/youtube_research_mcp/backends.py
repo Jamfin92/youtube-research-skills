@@ -12,16 +12,37 @@ from typing import Any
 import httpx
 
 from .models import (
+    ChannelAboutMeta,
+    RssVideoEntry,
     channel_url,
     normalize_channel_ref,
+    parse_about_page_metadata,
     parse_iso_datetime,
+    parse_rss_feed,
+    parse_search_results_html,
     parse_video_id,
     thumbnail_urls,
     video_url,
+    youtube_search_url,
 )
 
 YOUTUBE_API_BASE = "https://www.googleapis.com/youtube/v3"
 SPONSORBLOCK_API = "https://sponsor.ajay.app/api/skipSegments"
+_ABOUT_PAGE_HEADERS: dict[str, str] = {
+    "Accept-Language": "en-US,en;q=0.9",
+    "User-Agent": (
+        "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
+        "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+    ),
+}
+
+
+async def _noop_dict() -> dict[str, Any]:
+    return {}
+
+
+async def _noop_none() -> None:
+    return None
 
 
 class _NullLogger:
@@ -172,6 +193,21 @@ class YouTubeBackend:
         self.api_key = api_key if api_key is not None else os.environ.get("YOUTUBE_API_KEY")
         self._sem = asyncio.Semaphore(max_concurrency)
         self._http_timeout = http_timeout
+        self._http_client: httpx.AsyncClient | None = None
+
+    def _get_http_client(self) -> httpx.AsyncClient:
+        if self._http_client is None or self._http_client.is_closed:
+            self._http_client = httpx.AsyncClient(
+                timeout=self._http_timeout,
+                follow_redirects=True,
+                limits=httpx.Limits(max_connections=20, max_keepalive_connections=10),
+            )
+        return self._http_client
+
+    async def aclose(self) -> None:
+        if self._http_client is not None and not self._http_client.is_closed:
+            await self._http_client.aclose()
+            self._http_client = None
 
     def status(self) -> dict[str, Any]:
         try:
@@ -191,14 +227,15 @@ class YouTubeBackend:
         """Query SponsorBlock public API for sponsor/selfpromo segments (best-effort)."""
         vid = parse_video_id(video_id)
         try:
-            async with httpx.AsyncClient(timeout=8.0) as client:
-                resp = await client.get(
-                    SPONSORBLOCK_API,
-                    params={
-                        "videoID": vid,
-                        "categories": json.dumps(["sponsor", "selfpromo"]),
-                    },
-                )
+            client = self._get_http_client()
+            resp = await client.get(
+                SPONSORBLOCK_API,
+                params={
+                    "videoID": vid,
+                    "categories": json.dumps(["sponsor", "selfpromo"]),
+                },
+                timeout=8.0,
+            )
             if resp.status_code != 200:
                 return []
             payload = resp.json()
@@ -271,15 +308,15 @@ class YouTubeBackend:
 
     async def _api_fetch_video(self, vid: str) -> dict[str, Any] | None:
         try:
-            async with httpx.AsyncClient(timeout=self._http_timeout) as client:
-                resp = await client.get(
-                    f"{YOUTUBE_API_BASE}/videos",
-                    params={
-                        "part": "snippet,statistics,contentDetails",
-                        "id": vid,
-                        "key": self.api_key,
-                    },
-                )
+            client = self._get_http_client()
+            resp = await client.get(
+                f"{YOUTUBE_API_BASE}/videos",
+                params={
+                    "part": "snippet,statistics,contentDetails",
+                    "id": vid,
+                    "key": self.api_key,
+                },
+            )
             if resp.status_code != 200:
                 return None
             items = resp.json().get("items") or []
@@ -391,38 +428,101 @@ class YouTubeBackend:
             "totalViews": None,
             "videoCount": info.get("playlist_count") or len(videos),
             "joinedDate": None,
+            "country": None,
             "url": channel_url(cid, handle),
             "tags": info.get("tags") or [],
         }
 
-        # Enrich exact subscriber count, total views, video count & joinedDate via YouTube Data API if configured
-        if self.api_key and cid and cid.startswith("UC"):
-            api_meta = await self._api_fetch_channel_meta(cid)
+        # Concurrently enrich via YouTube RSS (publish dates + exact view counts for latest 15 uploads)
+        # and public /about page (or YouTube Data API v3 if configured) for channel-level stats.
+        if cid and cid.startswith("UC"):
+            need_rss = any(
+                v.get("publishedAt") is None or v.get("viewCount") is None for v in videos
+            )
+            rss_coro = self._fetch_rss_entries(cid) if need_rss else _noop_dict()
+            about_coro = (
+                self._fetch_channel_about_meta(cid)
+                if not self.api_key
+                else _noop_dict()
+            )
+            api_coro = self._api_fetch_channel_meta(cid) if self.api_key else _noop_none()
+
+            rss_entries, about_meta, api_meta = await asyncio.gather(
+                rss_coro, about_coro, api_coro
+            )
+
+            # Fallback to /about if API key was set but API call failed
+            if self.api_key and not api_meta:
+                about_meta = await self._fetch_channel_about_meta(cid)
+
+            if about_meta:
+                for k in ("videoCount", "totalViews", "joinedDate", "country"):
+                    val = about_meta.get(k)
+                    if val is not None:
+                        profile[k] = val
+                if profile.get("subscribers") is None and about_meta.get("subscribers") is not None:
+                    profile["subscribers"] = about_meta["subscribers"]
+
             if api_meta:
                 for k, v in api_meta.items():
                     if v is not None:
                         profile[k] = v
 
-        # Enrich missing publish dates from YouTube RSS (free, fast, covers latest 15 videos accurately)
-        if cid and cid.startswith("UC") and any(v.get("publishedAt") is None for v in videos[:15]):
-            rss_dates = await self._fetch_rss_dates(cid)
-            for v in videos:
-                if v["id"] in rss_dates and not v.get("publishedAt"):
-                    v["publishedAt"] = rss_dates[v["id"]]
+            if rss_entries:
+                for v in videos:
+                    rss_entry = rss_entries.get(v["id"])
+                    if not rss_entry:
+                        continue
+                    if not v.get("publishedAt") and rss_entry.get("publishedAt"):
+                        v["publishedAt"] = rss_entry["publishedAt"]
+                    if v.get("viewCount") is None and rss_entry.get("viewCount") is not None:
+                        v["viewCount"] = rss_entry["viewCount"]
+
+        # For Shorts tab, if zero Shorts have viewCount after RSS enrichment (e.g. channel hasn't
+        # posted a Short in its latest 15 uploads), concurrently hydrate up to 5 Shorts so
+        # shortsStats still computes real metrics.
+        if tab == "shorts" and videos and all(v.get("viewCount") is None for v in videos):
+            sample = videos[:5]
+            hydrated = await asyncio.gather(
+                *(self._safe_fetch_video(v["id"], include_sponsorblock=False) for v in sample)
+            )
+            for v, det in zip(sample, hydrated):
+                if not det:
+                    continue
+                if det.get("viewCount") is not None:
+                    v["viewCount"] = det["viewCount"]
+                if not v.get("publishedAt") and det.get("publishedAt"):
+                    v["publishedAt"] = det["publishedAt"]
+                if v.get("durationSeconds") is None and det.get("durationSeconds") is not None:
+                    v["durationSeconds"] = det["durationSeconds"]
+                if v.get("likeCount") is None and det.get("likeCount") is not None:
+                    v["likeCount"] = det["likeCount"]
+                if v.get("commentCount") is None and det.get("commentCount") is not None:
+                    v["commentCount"] = det["commentCount"]
+                if profile.get("subscribers") is None and det.get("channelSubscribers") is not None:
+                    profile["subscribers"] = det["channelSubscribers"]
 
         return {"channel": profile, "videos": videos}
 
+    async def _safe_fetch_video(
+        self, vid: str, *, include_sponsorblock: bool = False
+    ) -> dict[str, Any] | None:
+        try:
+            return await self.fetch_video(vid, include_sponsorblock=include_sponsorblock)
+        except Exception:
+            return None
+
     async def _api_fetch_channel_meta(self, channel_id: str) -> dict[str, Any] | None:
         try:
-            async with httpx.AsyncClient(timeout=self._http_timeout) as client:
-                resp = await client.get(
-                    f"{YOUTUBE_API_BASE}/channels",
-                    params={
-                        "part": "snippet,statistics",
-                        "id": channel_id,
-                        "key": self.api_key,
-                    },
-                )
+            client = self._get_http_client()
+            resp = await client.get(
+                f"{YOUTUBE_API_BASE}/channels",
+                params={
+                    "part": "snippet,statistics",
+                    "id": channel_id,
+                    "key": self.api_key,
+                },
+            )
             if resp.status_code != 200:
                 return None
             items = resp.json().get("items") or []
@@ -441,6 +541,7 @@ class YouTubeBackend:
                 "handle": handle,
                 "avatarUrl": avatar,
                 "joinedDate": sn.get("publishedAt"),
+                "country": sn.get("country"),
                 "subscribers": int(st["subscriberCount"]) if "subscriberCount" in st else None,
                 "totalViews": int(st["viewCount"]) if "viewCount" in st else None,
                 "videoCount": int(st["videoCount"]) if "videoCount" in st else None,
@@ -448,23 +549,32 @@ class YouTubeBackend:
         except Exception:
             return None
 
-    async def _fetch_rss_dates(self, channel_id: str) -> dict[str, str]:
-        """Read YouTube's public Atom feed for exact publish timestamps of the latest 15 videos."""
+    async def _fetch_channel_about_meta(self, channel_id: str) -> ChannelAboutMeta:
+        """Fetch YouTube's public /about page and parse channel stats and metadata."""
         try:
-            async with httpx.AsyncClient(timeout=10.0) as client:
-                resp = await client.get(
-                    f"https://www.youtube.com/feeds/videos.xml?channel_id={channel_id}"
-                )
+            client = self._get_http_client()
+            resp = await client.get(
+                f"https://www.youtube.com/channel/{channel_id}/about",
+                headers=_ABOUT_PAGE_HEADERS,
+                timeout=10.0,
+            )
             if resp.status_code != 200:
                 return {}
-            # Lightweight regex extraction avoids XML entity issues
-            dates: dict[str, str] = {}
-            for entry in re.findall(r"<entry>([\s\S]*?)</entry>", resp.text):
-                vid_m = re.search(r"<yt:videoId>([A-Za-z0-9_-]{11})</yt:videoId>", entry)
-                pub_m = re.search(r"<published>([^<]+)</published>", entry)
-                if vid_m and pub_m:
-                    dates[vid_m.group(1)] = pub_m.group(1).strip()
-            return dates
+            return parse_about_page_metadata(resp.text)
+        except Exception:
+            return {}
+
+    async def _fetch_rss_entries(self, channel_id: str) -> dict[str, RssVideoEntry]:
+        """Read YouTube's public Atom feed for exact publish timestamps and view counts (latest 15 uploads)."""
+        try:
+            client = self._get_http_client()
+            resp = await client.get(
+                f"https://www.youtube.com/feeds/videos.xml?channel_id={channel_id}",
+                timeout=10.0,
+            )
+            if resp.status_code != 200:
+                return {}
+            return parse_rss_feed(resp.text)
         except Exception:
             return {}
 
@@ -604,8 +714,8 @@ class YouTubeBackend:
         if not track_url:
             return [], used_lang, is_gen
 
-        async with httpx.AsyncClient(timeout=self._http_timeout) as client:
-            resp = await client.get(track_url)
+        client = self._get_http_client()
+        resp = await client.get(track_url)
         if resp.status_code != 200:
             return [], used_lang, is_gen
 
@@ -697,56 +807,56 @@ class YouTubeBackend:
             comments: list[dict[str, Any]] = []
             seen: set[tuple[str, str]] = set()
             page_token: str | None = None
-            async with httpx.AsyncClient(timeout=self._http_timeout) as client:
-                while len(comments) < max_comments:
-                    params: dict[str, Any] = {
-                        "part": "snippet",
+            client = self._get_http_client()
+            while len(comments) < max_comments:
+                params: dict[str, Any] = {
+                    "part": "snippet",
+                    "videoId": vid,
+                    "maxResults": min(100, max_comments - len(comments)),
+                    "order": order,
+                    "textFormat": "plainText",
+                    "key": self.api_key,
+                }
+                if page_token:
+                    params["pageToken"] = page_token
+                resp = await client.get(f"{YOUTUBE_API_BASE}/commentThreads", params=params)
+                if resp.status_code == 403 and "commentsDisabled" in resp.text:
+                    return {
                         "videoId": vid,
-                        "maxResults": min(100, max_comments - len(comments)),
-                        "order": order,
-                        "textFormat": "plainText",
-                        "key": self.api_key,
+                        "url": video_url(vid),
+                        "commentsDisabled": True,
+                        "count": 0,
+                        "comments": [],
                     }
-                    if page_token:
-                        params["pageToken"] = page_token
-                    resp = await client.get(f"{YOUTUBE_API_BASE}/commentThreads", params=params)
-                    if resp.status_code == 403 and "commentsDisabled" in resp.text:
-                        return {
-                            "videoId": vid,
-                            "url": video_url(vid),
-                            "commentsDisabled": True,
-                            "count": 0,
-                            "comments": [],
+                if resp.status_code != 200:
+                    return None
+                data = resp.json()
+                for item in data.get("items") or []:
+                    sn = (item.get("snippet") or {}).get("topLevelComment", {}).get("snippet") or {}
+                    channel_id = (item.get("snippet") or {}).get("channelId")
+                    author = str(sn.get("authorDisplayName") or "").strip()
+                    text = str(sn.get("textDisplay") or "").strip()
+                    key = (author.lower(), text)
+                    if not text or key in seen:
+                        continue
+                    seen.add(key)
+                    author_cid = (sn.get("authorChannelId") or {}).get("value")
+                    comments.append(
+                        {
+                            "id": item.get("id"),
+                            "author": author,
+                            "authorChannelId": author_cid,
+                            "authorIsChannelOwner": bool(channel_id and author_cid == channel_id),
+                            "text": text,
+                            "likeCount": sn.get("likeCount"),
+                            "publishedAt": sn.get("publishedAt"),
+                            "timeText": None,
+                            "isPinned": False,
                         }
-                    if resp.status_code != 200:
-                        return None
-                    data = resp.json()
-                    for item in data.get("items") or []:
-                        sn = (item.get("snippet") or {}).get("topLevelComment", {}).get("snippet") or {}
-                        channel_id = (item.get("snippet") or {}).get("channelId")
-                        author = str(sn.get("authorDisplayName") or "").strip()
-                        text = str(sn.get("textDisplay") or "").strip()
-                        key = (author.lower(), text)
-                        if not text or key in seen:
-                            continue
-                        seen.add(key)
-                        author_cid = (sn.get("authorChannelId") or {}).get("value")
-                        comments.append(
-                            {
-                                "id": item.get("id"),
-                                "author": author,
-                                "authorChannelId": author_cid,
-                                "authorIsChannelOwner": bool(channel_id and author_cid == channel_id),
-                                "text": text,
-                                "likeCount": sn.get("likeCount"),
-                                "publishedAt": sn.get("publishedAt"),
-                                "timeText": None,
-                                "isPinned": False,
-                            }
-                        )
-                    page_token = data.get("nextPageToken")
-                    if not page_token:
-                        break
+                    )
+                page_token = data.get("nextPageToken")
+                if not page_token:
+                    break
             return {
                 "videoId": vid,
                 "url": video_url(vid),
@@ -763,6 +873,7 @@ class YouTubeBackend:
         *,
         limit: int = 30,
         published_after: datetime | None = None,
+        recency: str | None = None,
         sort: str = "relevance",
         language: str | None = None,
     ) -> list[dict[str, Any]]:
@@ -774,14 +885,34 @@ class YouTubeBackend:
             if api_hits:
                 return api_hits
 
-        search_prefix = f"ytsearchdate{limit}" if sort == "date" else f"ytsearch{limit}"
-        async with self._sem:
-            info = await asyncio.to_thread(
-                _yt_dlp_extract,
-                f"{search_prefix}:{query}",
-                {"extract_flat": "in_playlist"},
+        filtered_url = youtube_search_url(query, recency=recency, sort=sort)
+        if filtered_url:
+            target = filtered_url
+            opts: dict[str, Any] = {"extract_flat": "in_playlist", "playlistend": limit}
+        else:
+            search_prefix = f"ytsearchdate{limit}" if sort == "date" else f"ytsearch{limit}"
+            target = f"{search_prefix}:{query}"
+            opts = {"extract_flat": "in_playlist"}
+
+        async def _run_search(search_target: str, search_opts: dict[str, Any]) -> list[dict[str, Any]]:
+            async with self._sem:
+                info = await asyncio.to_thread(_yt_dlp_extract, search_target, search_opts)
+            return list(info.get("entries") or [])
+
+        entries = await _run_search(target, opts)
+        if not entries:
+            await asyncio.sleep(0.5)
+            entries = await _run_search(target, opts)
+        if not entries:
+            html_hits = await self._fetch_search_results_html(
+                query, recency=recency, limit=limit
             )
-        entries = info.get("entries") or []
+            if html_hits:
+                return html_hits
+            if filtered_url:
+                entries = await _run_search(
+                    f"ytsearch{limit}:{query}", {"extract_flat": "in_playlist"}
+                )
         hits: list[dict[str, Any]] = []
         for entry in entries:
             if not entry or not entry.get("id"):
@@ -811,6 +942,28 @@ class YouTubeBackend:
             )
         return hits
 
+    async def _fetch_search_results_html(
+        self,
+        query: str,
+        *,
+        recency: str | None = None,
+        limit: int = 30,
+    ) -> list[dict[str, Any]]:
+        """Direct HTML /results fallback independent of yt-dlp's /youtubei/v1/search endpoint."""
+        from urllib.parse import quote_plus
+
+        url = youtube_search_url(query, recency=recency) or (
+            f"https://www.youtube.com/results?search_query={quote_plus(query.strip())}"
+        )
+        try:
+            client = self._get_http_client()
+            resp = await client.get(url, headers=YOUTUBE_HTML_HEADERS)
+            if resp.status_code != 200:
+                return []
+            return parse_search_results_html(resp.text, limit=limit)
+        except Exception:
+            return []
+
     async def _api_search_videos(
         self,
         query: str,
@@ -835,56 +988,56 @@ class YouTubeBackend:
             if language:
                 params["relevanceLanguage"] = language
 
-            async with httpx.AsyncClient(timeout=self._http_timeout) as client:
-                resp = await client.get(f"{YOUTUBE_API_BASE}/search", params=params)
-                if resp.status_code != 200:
-                    return []
-                items = resp.json().get("items") or []
-                vids = [
-                    it["id"]["videoId"]
-                    for it in items
-                    if isinstance(it.get("id"), dict) and it["id"].get("videoId")
-                ]
-                if not vids:
-                    return []
-                # Batch hydrate statistics & duration in 1 unit
-                vresp = await client.get(
-                    f"{YOUTUBE_API_BASE}/videos",
-                    params={
-                        "part": "snippet,statistics,contentDetails",
-                        "id": ",".join(vids),
-                        "key": self.api_key,
-                    },
+            client = self._get_http_client()
+            resp = await client.get(f"{YOUTUBE_API_BASE}/search", params=params)
+            if resp.status_code != 200:
+                return []
+            items = resp.json().get("items") or []
+            vids = [
+                it["id"]["videoId"]
+                for it in items
+                if isinstance(it.get("id"), dict) and it["id"].get("videoId")
+            ]
+            if not vids:
+                return []
+            # Batch hydrate statistics & duration in 1 unit
+            vresp = await client.get(
+                f"{YOUTUBE_API_BASE}/videos",
+                params={
+                    "part": "snippet,statistics,contentDetails",
+                    "id": ",".join(vids),
+                    "key": self.api_key,
+                },
+            )
+            if vresp.status_code != 200:
+                return []
+            hits: list[dict[str, Any]] = []
+            for item in vresp.json().get("items") or []:
+                vid = item["id"]
+                sn = item.get("snippet") or {}
+                st = item.get("statistics") or {}
+                cd = item.get("contentDetails") or {}
+                dur = _parse_iso8601_duration(cd.get("duration"))
+                hits.append(
+                    {
+                        "id": vid,
+                        "title": sn.get("title"),
+                        "description": sn.get("description") or "",
+                        "tags": sn.get("tags") or [],
+                        "channelId": sn.get("channelId"),
+                        "channelTitle": sn.get("channelTitle"),
+                        "channelHandle": None,
+                        "publishedAt": sn.get("publishedAt"),
+                        "durationSeconds": dur,
+                        "viewCount": int(st["viewCount"]) if "viewCount" in st else None,
+                        "likeCount": int(st["likeCount"]) if "likeCount" in st else None,
+                        "commentCount": int(st["commentCount"]) if "commentCount" in st else None,
+                        "defaultAudioLanguage": sn.get("defaultAudioLanguage"),
+                        "isShort": bool(dur is not None and dur <= 60),
+                        "url": video_url(vid),
+                        "thumbnails": thumbnail_urls(vid),
+                    }
                 )
-                if vresp.status_code != 200:
-                    return []
-                hits: list[dict[str, Any]] = []
-                for item in vresp.json().get("items") or []:
-                    vid = item["id"]
-                    sn = item.get("snippet") or {}
-                    st = item.get("statistics") or {}
-                    cd = item.get("contentDetails") or {}
-                    dur = _parse_iso8601_duration(cd.get("duration"))
-                    hits.append(
-                        {
-                            "id": vid,
-                            "title": sn.get("title"),
-                            "description": sn.get("description") or "",
-                            "tags": sn.get("tags") or [],
-                            "channelId": sn.get("channelId"),
-                            "channelTitle": sn.get("channelTitle"),
-                            "channelHandle": None,
-                            "publishedAt": sn.get("publishedAt"),
-                            "durationSeconds": dur,
-                            "viewCount": int(st["viewCount"]) if "viewCount" in st else None,
-                            "likeCount": int(st["likeCount"]) if "likeCount" in st else None,
-                            "commentCount": int(st["commentCount"]) if "commentCount" in st else None,
-                            "defaultAudioLanguage": sn.get("defaultAudioLanguage"),
-                            "isShort": bool(dur is not None and dur <= 60),
-                            "url": video_url(vid),
-                            "thumbnails": thumbnail_urls(vid),
-                        }
-                    )
-                return hits
+            return hits
         except Exception:
             return []

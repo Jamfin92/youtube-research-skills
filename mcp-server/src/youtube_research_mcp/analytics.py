@@ -72,34 +72,28 @@ class YouTubeResearchService:
             channel_id_or_handle, tab="videos", max_videos=max_videos
         )
         profile = dict(raw["channel"])
-        videos = list(raw["videos"])
+        videos = [dict(v) for v in raw["videos"]]
 
-        stats, enriched_videos = compute_channel_metrics(
-            videos, subscribers=profile.get("subscribers")
-        )
-        profile.update(stats)
-        profile["topics"] = tokenize_topics(
-            [profile.get("description") or ""]
-            + [v.get("title") or "" for v in enriched_videos[:40]]
-            + (profile.get("tags") or [])
-        )
-
-        # Sample top/recent videos for monetization detection (best-effort)
+        # Sample top/recent videos for monetization detection & fallback metadata (best-effort)
         video_entities: list[dict[str, list[dict[str, Any]]]] = []
-        if inspect_descriptions > 0 and enriched_videos:
-            sample_ids = [v["id"] for v in enriched_videos[:inspect_descriptions]]
+        if inspect_descriptions > 0 and videos:
+            sample_ids = [v["id"] for v in videos[:inspect_descriptions]]
             tasks = [
                 self._safe_fetch_video(vid, include_sponsorblock=True)
                 for vid in sample_ids
             ]
             fetched_details = await asyncio.gather(*tasks)
             details_by_id = {d["id"]: d for d in fetched_details if d}
-            for v in enriched_videos:
+            for v in videos:
                 det = details_by_id.get(v["id"])
                 if not det:
                     continue
+                if profile.get("subscribers") is None and det.get("channelSubscribers") is not None:
+                    profile["subscribers"] = det["channelSubscribers"]
                 v["description"] = det.get("description", "")
                 v["publishedAt"] = det.get("publishedAt") or v.get("publishedAt")
+                if v.get("viewCount") is None and det.get("viewCount") is not None:
+                    v["viewCount"] = det["viewCount"]
                 v["likeCount"] = det.get("likeCount")
                 v["commentCount"] = det.get("commentCount")
                 v["tags"] = det.get("tags") or []
@@ -115,6 +109,16 @@ class YouTubeResearchService:
                 )
                 v["monetization"] = ents
                 video_entities.append(ents)
+
+        stats, enriched_videos = compute_channel_metrics(
+            videos, subscribers=profile.get("subscribers")
+        )
+        profile.update(stats)
+        profile["topics"] = tokenize_topics(
+            [profile.get("description") or ""]
+            + [v.get("title") or "" for v in enriched_videos[:40]]
+            + (profile.get("tags") or [])
+        )
 
         profile["monetization"] = summarize_channel_monetization(video_entities)
         profile["audienceEstimate"] = None
@@ -284,6 +288,7 @@ class YouTubeResearchService:
                 q,
                 limit=search_limit,
                 published_after=cutoff,
+                recency=published_at_from,
                 sort="views" if sort_by == "views" else "relevance",
                 language=language,
             )
@@ -328,6 +333,12 @@ class YouTubeResearchService:
             cid: ch for cid, ch in zip(unique_cids, channel_results) if ch is not None
         }
 
+        hydrated_videos_by_id: dict[str, dict[str, Any]] = {}
+        for cid in channels_by_id:
+            for cv in self.store.get_channel_videos(cid):
+                if cv.get("id"):
+                    hydrated_videos_by_id[cv["id"]] = cv
+
         # 4. Compute exact outlier ratio per candidate and apply channel filters
         scored_hits: list[dict[str, Any]] = []
         for v in filtered_candidates:
@@ -335,6 +346,16 @@ class YouTubeResearchService:
             ch = channels_by_id.get(cid) if cid else None
             if not ch or not ch.get("averageViews"):
                 continue
+
+            published_at = v.get("publishedAt")
+            if not published_at:
+                cached_vid = hydrated_videos_by_id.get(v["id"])
+                if cached_vid and cached_vid.get("publishedAt"):
+                    published_at = cached_vid["publishedAt"]
+            if cutoff and published_at:
+                pub = parse_iso_datetime(published_at)
+                if pub and pub < cutoff:
+                    continue
 
             subs = ch.get("subscribers")
             vcount = ch.get("videoCount")
@@ -358,6 +379,8 @@ class YouTubeResearchService:
                 continue
 
             hit = dict(v)
+            if published_at and not hit.get("publishedAt"):
+                hit["publishedAt"] = published_at
             hit["channelHandle"] = ch.get("handle") or hit.get("channelHandle")
             hit["channelTitle"] = ch.get("title") or hit.get("channelTitle")
             hit["channelUrl"] = channel_url(cid, hit.get("channelHandle"))
@@ -716,21 +739,36 @@ class YouTubeResearchService:
             cid = ch.get("channelId")
             if not cid:
                 continue
+            just_hydrated = False
             vids = self.store.get_channel_videos(cid, limit=videos_per_channel)
             if not vids:
                 try:
                     full_ch = await self.get_channel(cid, max_videos=15, inspect_descriptions=videos_per_channel)
                     vids = full_ch["videos"][:videos_per_channel]
+                    just_hydrated = True
                 except Exception:
                     continue
             channels_checked += 1
 
             # Hydrate full descriptions for videos lacking them
-            detail_tasks = [
-                self._safe_fetch_video(v["id"], include_sponsorblock=True)
-                for v in vids[:videos_per_channel]
-            ]
-            details = [d for d in await asyncio.gather(*detail_tasks) if d]
+            sample_vids = vids[:videos_per_channel]
+            if just_hydrated:
+                details = list(sample_vids)
+            else:
+                ready = [v for v in sample_vids if (v.get("description") or "").strip()]
+                missing = [v for v in sample_vids if not (v.get("description") or "").strip()]
+                fetched = (
+                    [
+                        d
+                        for d in await asyncio.gather(
+                            *(self._safe_fetch_video(v["id"], include_sponsorblock=True) for v in missing)
+                        )
+                        if d
+                    ]
+                    if missing
+                    else []
+                )
+                details = ready + fetched
 
             seen_domains_on_channel: set[str] = set()
             for det in details:
@@ -913,11 +951,6 @@ class YouTubeResearchService:
             "newcomerSplit": {
                 "newcomersLastYear": cohort_reach(newcomers),
                 "established": cohort_reach(established),
-                "note": (
-                    "Channel creation date requires YOUTUBE_API_KEY; without it, newcomer split may be empty."
-                    if not (newcomers or established)
-                    else None
-                ),
             },
             "cadence": {
                 "medianUploadsPerMonth": round(statistics.median(cadences), 2) if cadences else None,
