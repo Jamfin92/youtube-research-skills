@@ -948,7 +948,7 @@ class YouTubeBackend:
         )
         try:
             client = self._get_http_client()
-            resp = await client.get(url, headers=YOUTUBE_HTML_HEADERS)
+            resp = await client.get(url, headers=_ABOUT_PAGE_HEADERS)
             if resp.status_code != 200:
                 return []
             return parse_search_results_html(resp.text, limit=limit)

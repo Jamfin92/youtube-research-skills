@@ -842,3 +842,40 @@ async def test_search_sponsors_skips_redundant_video_fetches(tmp_path: Path) -> 
     res2 = await svc.search_sponsors(query=["woodworking"], videos_per_channel=2)
     assert res2["brandsFound"] == 1
     assert fetch_video_calls == []
+
+
+@pytest.mark.asyncio
+async def test_fetch_search_results_html_sends_headers_and_parses_response() -> None:
+    import httpx
+
+    seen_requests: list[httpx.Request] = []
+    html = (
+        '<html><script>var ytInitialData = {"contents":{"a":[{"videoRenderer":{'
+        '"videoId":"htmlMock001",'
+        '"title":{"runs":[{"text":"Mock HTML Result"}]},'
+        '"ownerText":{"runs":[{"text":"Mock Chan","navigationEndpoint":{"browseEndpoint":'
+        '{"browseId":"UCMOCK000000000000000001","canonicalBaseUrl":"/@mockchan"}}}]},'
+        '"viewCountText":{"simpleText":"12,345 views"},'
+        '"lengthText":{"simpleText":"9:15"},'
+        '"publishedTimeText":{"simpleText":"2 weeks ago"}'
+        '}}]}};</script></html>'
+    )
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen_requests.append(request)
+        return httpx.Response(200, text=html)
+
+    backend = YouTubeBackend(api_key="")
+    backend._http_client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    try:
+        hits = await backend._fetch_search_results_html("python tips", recency="month", limit=10)
+    finally:
+        await backend.aclose()
+
+    assert len(seen_requests) == 1
+    assert str(seen_requests[0].url) == "https://www.youtube.com/results?search_query=python+tips&sp=EgIIBA%3D%3D"
+    assert "Accept-Language" in seen_requests[0].headers
+    assert len(hits) == 1
+    assert hits[0]["id"] == "htmlMock001"
+    assert hits[0]["viewCount"] == 12345
+    assert hits[0]["durationSeconds"] == 555
