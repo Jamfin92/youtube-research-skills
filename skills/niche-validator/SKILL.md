@@ -19,7 +19,7 @@ One niche, one verdict: enter, enter with a twist, or stay out. A shortlist of u
 ## Workflow
 
 1. Clarify scope only if needed. Name the niche in 2 to 3 words; for a channel, from its titles, and seed the analysis with it. For a new idea, judge the two niches it draws on, such as its topic and format. Video searches start with the last 3 months; widen one step at a time if thin.
-2. Analyze each niche once with `analyze_niche` in the audience's language; narrow once if the sample misses it. Answer the numbers table from it, and name small breakouts and newcomers (when `YOUTUBE_API_KEY` provides `joinedDate`). The rest is about the strongest niche.
+2. Analyze each niche once with `analyze_niche` in the audience's language; narrow once if the sample misses it. Answer the numbers table from it, and name small breakouts and newcomers. The rest is about the strongest niche.
 3. Search videos for that niche from two angles, sorted by views with no ratio floor. Take the first 10 to 15 on-topic channels behind the top results, where most recent titles serve the niche's audience. Skip channels under 1,000 subscribers. Read each for its most-viewed video as returned, average views and subscribers. Add a known leader only if the searches missed it.
 4. Compute formula scores from that sample (matching `analyze_niche`'s `formulaScores`). Leave out, and name, any channel whose views per subscriber exceed three times the sample's median, never one that is only big. Round each score, cap it at 100, then band it.
    - Market Size: average each channel's most-viewed video, divide by 1,000,000, and multiply by 100.

@@ -10,7 +10,7 @@ metadata:
 
 # YouTube Research MCP: the data layer
 
-`youtube-research-mcp` is a self-hosted, local-first MCP server for public YouTube data (`mcp-server/`). It requires no subscription, no credit budget, and no API key by default (`yt-dlp`, `youtube-transcript-api`, SponsorBlock API, YouTube Atom RSS, and a local SQLite index/snapshot store). Setting `YOUTUBE_API_KEY` optionally accelerates search, exact channel creation dates, and comment pagination via YouTube Data API v3.
+`youtube-research-mcp` is a self-hosted, local-first MCP server for public YouTube data (`mcp-server/`). It requires no subscription, no credit budget, and no API key by default (`yt-dlp`, `youtube-transcript-api`, SponsorBlock API, YouTube Atom RSS, public `/about` page parsing for `joinedDate`, `totalViews`, `videoCount`, and `country`, and a local SQLite index/snapshot store). Setting `YOUTUBE_API_KEY` optionally accelerates search and comment pagination via YouTube Data API v3.
 
 Open this skill when a tool call fails or returns thin results, or when you need parameter names, craft rules, or exact boundaries of what public YouTube data provides.
 
@@ -36,7 +36,7 @@ Open this skill when a tool call fails or returns thin results, or when you need
 | `search_related_channels` | Finds topic-similar competitor channels by extracting the seed channel's signature topics and scoring candidates by Jaccard topic overlap. |
 | `search_related_outliers` | Finds outliers similar to a `video_id`, a `related_channel_id`'s peer set, or a `title`. |
 | `search_sponsors` | Samples niche or similar channels, inspects recent video descriptions and SponsorBlock segments, and counts brands across `sponsored`, `affiliate`, `product`, `services`, `newsletter`, `community`, or `course`. |
-| `analyze_niche` | Builds a sampled cohort (by `query` or `related_channel_id`): median/p25/p75 views, small-channel vs large-channel reach, newcomer split (when `YOUTUBE_API_KEY` supplies `joinedDate`), cadence, observed monetization, formula scores, and local snapshot momentum. |
+| `analyze_niche` | Builds a sampled cohort (by `query` or `related_channel_id`): median/p25/p75 views, small-channel vs large-channel reach, newcomer split (`joinedDate`, `totalViews`, `videoCount`, and `country` are fetched zero-key via the public `/about` page), cadence, observed monetization, formula scores, and local snapshot momentum. |
 | `search_trending_formats` | Mines niche outlier titles into structural `[SLOT]` frameworks with wildcard patterns, click triggers, doc/channel counts, average outlier ratio, and proof examples. |
 
 ## What public YouTube data provides vs. cannot provide
