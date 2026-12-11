@@ -27,11 +27,9 @@ def test_store_upsert_and_momentum(tmp_path: Path) -> None:
     assert ch["handle"] == "@testchan"
     assert store.stats()["channelsIndexed"] == 1
 
-    # Single snapshot -> no momentum yet
     m1 = store.compute_cohort_snapshot_momentum(["UC1234567890123456789012"])
     assert m1["available"] is False
 
-    # Inject a second historical snapshot manually to verify momentum math
     with store._connect() as conn:
         conn.execute(
             """

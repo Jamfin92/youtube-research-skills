@@ -255,9 +255,9 @@ async def test_backend_channel_enrichment_merges_about_and_rss(monkeypatch: pyte
 
     vids = {v["id"]: v for v in res["videos"]}
     assert vids["vid00000001"]["publishedAt"] == "2026-12-01T00:00:00+00:00"
-    assert vids["vid00000001"]["viewCount"] == 500_000  # kept existing view count
+    assert vids["vid00000001"]["viewCount"] == 500_000
     assert vids["vid00000002"]["publishedAt"] == "2026-11-15T00:00:00+00:00"
-    assert vids["vid00000002"]["viewCount"] == 420_000  # filled missing view count from RSS
+    assert vids["vid00000002"]["viewCount"] == 420_000
 
 
 @pytest.mark.asyncio
@@ -314,7 +314,6 @@ async def test_backend_shorts_fallback_hydrates_up_to_five_when_rss_misses(
 async def test_get_channel_recovers_subscribers_from_video_detail_and_persists_country(
     tmp_path: Path,
 ) -> None:
-    # Create a legacy DB without the `country` column to verify backwards-compatible migration
     db_path = tmp_path / "legacy.db"
     with sqlite3.connect(db_path) as conn:
         conn.execute(
@@ -462,7 +461,6 @@ async def test_search_videos_raw_retries_empty_and_falls_back_from_recency_url(
 
     monkeypatch.setattr(asyncio, "sleep", fake_sleep)
 
-    # Case 1: recency URL returns empty on first try, succeeds on retry (no fallback needed)
     responses = [
         {"entries": []},
         {
@@ -496,7 +494,6 @@ async def test_search_videos_raw_retries_empty_and_falls_back_from_recency_url(
         (expected_url, {"extract_flat": "in_playlist", "playlistend": 15}),
     ]
 
-    # Case 2: recency URL returns empty twice, HTML fallback is empty, falls back to ytsearch{limit}:{query}
     async def empty_html(*args: Any, **kwargs: Any) -> list[dict[str, Any]]:
         return []
 
@@ -533,7 +530,6 @@ async def test_search_videos_raw_retries_empty_and_falls_back_from_recency_url(
         ("ytsearch12:python tips", {"extract_flat": "in_playlist"}),
     ]
 
-    # Case 3: unfiltered ytsearchdate returns empty twice, recovers from independent HTML /results fallback
     async def recovered_html(q: str, *, recency: str | None = None, limit: int = 30) -> list[dict[str, Any]]:
         return [
             {

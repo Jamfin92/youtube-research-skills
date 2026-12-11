@@ -9,7 +9,6 @@ from urllib.parse import urlparse
 
 URL_RE = re.compile(r"https?://[^\s<>\"')\]}]+", re.IGNORECASE)
 
-# Domains ignored when identifying external sponsor brands
 GENERIC_PLATFORMS: frozenset[str] = frozenset(
     {
         "youtube.com",
@@ -163,7 +162,6 @@ def root_domain(url: str) -> str | None:
 def brand_name_from_domain(domain: str) -> str:
     """Convert a domain like 'nordvpn.com' or 'drinkag1.com' into a clean brand label."""
     parts = domain.split(".")
-    # Strip common subdomains
     if len(parts) >= 3 and parts[0] in {"go", "get", "try", "shop", "app", "join", "learn", "my", "store"}:
         core = parts[1]
     elif len(parts) >= 3 and parts[-2] in {"co", "com", "org", "net"}:
@@ -209,7 +207,6 @@ def extract_monetization_entities(
         urls = URL_RE.findall(line)
         if not urls:
             continue
-        # Surrounding context window (previous line, current line, next line)
         ctx_lines = lines[max(0, idx - 1) : min(len(lines), idx + 2)]
         context = " ".join(ctx_lines)
 
@@ -236,7 +233,6 @@ def extract_monetization_entities(
                 "contextSnippet": line.strip()[:180],
             }
 
-            # Classify creator-owned / product / newsletter / community / course / donation links
             if domain in NEWSLETTER_DOMAINS or (
                 is_creator_own_domain and re.search(r"newsletter|subscribe|digest", context, re.I)
             ):
@@ -271,7 +267,6 @@ def extract_monetization_entities(
                     seen_by_cat["product"].add(domain)
                     categories["product"].append(entity)
 
-            # Affiliate detection
             has_aff_param = bool(
                 re.search(r"[?&](ref|aff|affiliate|via|tag|partner|coupon|promo)=", url, re.I)
             )
@@ -280,10 +275,9 @@ def extract_monetization_entities(
                     seen_by_cat["affiliate"].add(domain)
                     categories["affiliate"].append(entity)
 
-            # Sponsor detection (strict: real brand domain, not generic/creator-own/product-platform)
             is_product_platform = domain in PRODUCT_PLATFORM_DOMAINS or domain in SERVICE_PLATFORM_DOMAINS
             has_sponsor_cue = bool(SPONSOR_CONTEXT_RE.search(context))
-            # Also treat top-of-description non-generic brand URL with SponsorBlock sponsor segment as sponsor
+            # Creators typically place sponsor links in the first 10 description lines even without text cues.
             is_top_sponsorblock_brand = has_sponsorblock_sponsor and idx < 10 and not is_creator_own_domain
 
             if (

@@ -377,7 +377,6 @@ class YouTubeBackend:
         handle = info.get("uploader_id")
         if handle and not str(handle).startswith("@"):
             handle = f"@{handle}"
-        # Prefer handle from input if yt-dlp didn't return one
         kind, norm_val = normalize_channel_ref(channel_ref)
         if not handle and kind == "handle":
             handle = norm_val
@@ -385,7 +384,7 @@ class YouTubeBackend:
         avatar_url = None
         thumbs = info.get("thumbnails") or []
         if thumbs:
-            # Prefer square avatar thumbnail if available
+            # yt3.googleusercontent.com hosts channel avatars rather than banner art.
             avatars = [t for t in thumbs if t.get("url") and "yt3.googleusercontent.com" in str(t.get("url"))]
             avatar_url = (avatars[-1]["url"] if avatars else thumbs[-1].get("url"))
 
@@ -433,8 +432,6 @@ class YouTubeBackend:
             "tags": info.get("tags") or [],
         }
 
-        # Concurrently enrich via YouTube RSS (publish dates + exact view counts for latest 15 uploads)
-        # and public /about page (or YouTube Data API v3 if configured) for channel-level stats.
         if cid and cid.startswith("UC"):
             need_rss = any(
                 v.get("publishedAt") is None or v.get("viewCount") is None for v in videos
@@ -451,7 +448,6 @@ class YouTubeBackend:
                 rss_coro, about_coro, api_coro
             )
 
-            # Fallback to /about if API key was set but API call failed
             if self.api_key and not api_meta:
                 about_meta = await self._fetch_channel_about_meta(cid)
 
@@ -478,9 +474,7 @@ class YouTubeBackend:
                     if v.get("viewCount") is None and rss_entry.get("viewCount") is not None:
                         v["viewCount"] = rss_entry["viewCount"]
 
-        # For Shorts tab, if zero Shorts have viewCount after RSS enrichment (e.g. channel hasn't
-        # posted a Short in its latest 15 uploads), concurrently hydrate up to 5 Shorts so
-        # shortsStats still computes real metrics.
+        # yt-dlp flat extraction on /shorts omits view_count, and RSS only covers the latest 15 uploads across all tabs.
         if tab == "shorts" and videos and all(v.get("viewCount") is None for v in videos):
             sample = videos[:5]
             hydrated = await asyncio.gather(
@@ -593,7 +587,6 @@ class YouTubeBackend:
         used_lang: str | None = None
         is_generated: bool | None = None
 
-        # Path 1: youtube-transcript-api
         try:
             events, used_lang, is_generated = await asyncio.to_thread(
                 self._fetch_transcript_yta, vid, langs
@@ -601,7 +594,6 @@ class YouTubeBackend:
         except Exception:
             events = []
 
-        # Path 2: yt-dlp subtitle extraction fallback
         if not events:
             events, used_lang, is_generated = await self._fetch_transcript_ytdlp(vid, langs)
 
@@ -700,7 +692,6 @@ class YouTubeBackend:
         if not chosen_track:
             return [], None, None
 
-        # Prefer json3, then vtt
         track_url = None
         track_ext = None
         for preferred_ext in ("json3", "vtt"):

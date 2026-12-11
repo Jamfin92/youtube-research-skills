@@ -100,7 +100,6 @@ def compute_channel_metrics(
             item.setdefault("isOutlier", False)
         enriched.append(item)
 
-    # Upload cadence (videos per 30 days across date span of sampled videos)
     dates = [
         dt
         for v in videos
@@ -221,7 +220,7 @@ def compute_niche_formula_scores(
             "note": "No eligible channels with >= 1,000 subscribers and video view stats.",
         }
 
-    # Outlier channel filter: drop channels whose views/sub > 3x median ratio
+    # Drop viral breakout channels (>3x median views/sub) so one channel does not skew niche saturation.
     ratios = [c["averageViews"] / c["subscribers"] for c in eligible]
     med_ratio = statistics.median(ratios)
     filtered = [c for c in eligible if (c["averageViews"] / c["subscribers"]) <= max(med_ratio * 3.0, 0.01)]
@@ -266,10 +265,6 @@ def compute_niche_formula_scores(
         ),
     }
 
-
-# ---------------------------------------------------------------------------
-# Structural title formula extraction & click trigger detection
-# ---------------------------------------------------------------------------
 
 TITLE_ARCHETYPES: list[tuple[re.Pattern[str], str, str, list[str]]] = [
     (
@@ -375,7 +370,6 @@ def classify_title_formula(title: str) -> tuple[str, str, list[str]]:
             combined = list(dict.fromkeys(triggers + detect_click_triggers(stripped)))
             return framework, pattern, combined
 
-    # Fallback: generalize numbers, currency, years, and parentheticals
     gen = re.sub(r"\$[\d,.]+[kKmMbB]?", "[$AMOUNT]", stripped)
     gen = re.sub(r"\b(19|20)\d{2}\b", "[YEAR]", gen)
     gen = re.sub(r"\b\d+\b", "[N]", gen)

@@ -57,10 +57,6 @@ class YouTubeResearchService:
             ],
         }
 
-    # ------------------------------------------------------------------
-    # Direct Read Tools
-    # ------------------------------------------------------------------
-
     async def get_channel(
         self,
         channel_id_or_handle: str,
@@ -74,7 +70,7 @@ class YouTubeResearchService:
         profile = dict(raw["channel"])
         videos = [dict(v) for v in raw["videos"]]
 
-        # Sample top/recent videos for monetization detection & fallback metadata (best-effort)
+        # Hydrate sample videos before compute_channel_metrics so fallback subscribers/viewCount feed into channel stats.
         video_entities: list[dict[str, list[dict[str, Any]]]] = []
         if inspect_descriptions > 0 and videos:
             sample_ids = [v["id"] for v in videos[:inspect_descriptions]]
@@ -181,7 +177,6 @@ class YouTubeResearchService:
         )
         video["monetization"] = ents
 
-        # Attach ratio vs cached channel baseline if already indexed
         if video.get("channelId"):
             cached_ch = self.store.get_channel(video["channelId"])
             if cached_ch and cached_ch.get("averageViews") and video.get("viewCount") is not None:
@@ -218,10 +213,6 @@ class YouTubeResearchService:
         return await self.backend.fetch_comments(
             video_id_or_url, max_comments=max_comments, sort=sort
         )
-
-    # ------------------------------------------------------------------
-    # Discovery & Analytics Tools
-    # ------------------------------------------------------------------
 
     async def _hydrate_channel_baseline(
         self,
@@ -280,7 +271,6 @@ class YouTubeResearchService:
         cutoff = recency_cutoff(published_at_from)
         excludes = exclude_keyword if exclude_keyword is not None else list(DEFAULT_EXCLUDE_TERMS)
 
-        # 1. Gather candidate videos from live YouTube search + local SQLite cache
         candidates_by_id: dict[str, dict[str, Any]] = {}
         search_limit = min(40, max(20, size + from_offset + 15))
         for q in queries[:3]:
@@ -298,7 +288,6 @@ class YouTubeResearchService:
         for cached in self.store.search_cached_videos(queries, limit=60):
             candidates_by_id.setdefault(cached["id"], cached)
 
-        # 2. Pre-filter by type, views, excludes, and titlePattern
         filtered_candidates: list[dict[str, Any]] = []
         for v in candidates_by_id.values():
             if video_type == "video" and v.get("isShort"):
@@ -317,7 +306,7 @@ class YouTubeResearchService:
                     continue
             filtered_candidates.append(v)
 
-        # 3. Hydrate unique candidate channels (capped to keep latency reasonable)
+        # Cap channel hydration at 18 candidates to bound live YouTube latency.
         unique_cids: list[str] = []
         for v in filtered_candidates:
             cid = v.get("channelId")
@@ -339,7 +328,6 @@ class YouTubeResearchService:
                 if cv.get("id"):
                     hydrated_videos_by_id[cv["id"]] = cv
 
-        # 4. Compute exact outlier ratio per candidate and apply channel filters
         scored_hits: list[dict[str, Any]] = []
         for v in filtered_candidates:
             cid = v.get("channelId")
@@ -447,7 +435,6 @@ class YouTubeResearchService:
         queries = [query] if isinstance(query, str) else list(query or [])
         excludes = exclude_niche if exclude_niche is not None else list(DEFAULT_EXCLUDE_TERMS)
 
-        # Fast path: handle lookup (e.g. ["@mrbeast"])
         if len(queries) == 1 and queries[0].strip().startswith("@"):
             ch_res = await self.get_channel(queries[0].strip(), max_videos=30, inspect_descriptions=3)
             return {
@@ -458,7 +445,6 @@ class YouTubeResearchService:
                 "unavailableFields": ["audienceEstimate", "rpmEstimate", "adsenseStatus"],
             }
 
-        # Discover candidate channels via live YouTube video search + local SQLite index
         candidate_cids: list[str] = []
         if queries:
             for q in queries[:3]:
@@ -578,7 +564,6 @@ class YouTubeResearchService:
         )
         seed_token_set = set(seed_topics)
 
-        # Build 2 focused discovery queries from the seed's top topics
         search_queries: list[str] = []
         if len(seed_topics) >= 2:
             search_queries.append(" ".join(seed_topics[:3]))
@@ -711,7 +696,6 @@ class YouTubeResearchService:
         if detection_type not in valid_types:
             raise ValueError(f"Invalid detection_type {detection_type!r}. Expected one of: {sorted(valid_types)}")
 
-        # 1. Discover sample channels
         if related_channel_id:
             rel = await self.search_related_channels(
                 related_channel_id,
@@ -731,7 +715,6 @@ class YouTubeResearchService:
         else:
             raise ValueError("Provide either query or related_channel_id.")
 
-        # 2. Inspect recent video descriptions + SponsorBlock for each sampled channel
         brand_map: dict[str, dict[str, Any]] = {}
         channels_checked = 0
 
@@ -750,7 +733,6 @@ class YouTubeResearchService:
                     continue
             channels_checked += 1
 
-            # Hydrate full descriptions for videos lacking them
             sample_vids = vids[:videos_per_channel]
             if just_hydrated:
                 details = list(sample_vids)
@@ -875,19 +857,16 @@ class YouTubeResearchService:
                 "note": "No channels matched the niche sample filters.",
             }
 
-        # Aggregate topic tags across cohort
         topic_counter: Counter[str] = Counter()
         for c in channels:
             topic_counter.update(c.get("topics") or [])
         top_topics = [t for t, _ in topic_counter.most_common(10)]
 
-        # Typical views per video distribution
         medians = sorted(c["medianViews"] for c in channels if c.get("medianViews") is not None)
         typical_median = round(statistics.median(medians)) if medians else None
         p25 = round(percentile(medians, 25)) if medians else None
         p75 = round(percentile(medians, 75)) if medians else None
 
-        # Small (<10K) vs larger channels
         small = [c for c in channels if (c.get("subscribers") or 0) < 10_000]
         large = [c for c in channels if (c.get("subscribers") or 0) >= 10_000]
 
@@ -900,7 +879,6 @@ class YouTubeResearchService:
                 "shareBeatingSizePct": round((beating / len(ratios)) * 100.0, 1) if ratios else None,
             }
 
-        # Newcomers (< 365 days old, where joinedDate is known) vs established
         one_year_ago = datetime.now(timezone.utc) - timedelta(days=365)
         newcomers: list[dict[str, Any]] = []
         established: list[dict[str, Any]] = []
@@ -916,7 +894,6 @@ class YouTubeResearchService:
         cadences = [c["uploadsPerMonth"] for c in channels if c.get("uploadsPerMonth") is not None]
         durations = [c["averageDurationSeconds"] for c in channels if c.get("averageDurationSeconds") is not None]
 
-        # Observed monetization across cohort
         monetization_counts: Counter[str] = Counter()
         for c in channels:
             mon = c.get("monetization") or {}

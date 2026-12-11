@@ -102,7 +102,6 @@ def normalize_channel_ref(raw: str) -> tuple[str, str]:
                 return ("id", parts[1])
         return ("url", value)
 
-    # Bare name without @
     cleaned = re.sub(r"^@", "", value)
     if re.match(r"^[A-Za-z0-9._-]{2,60}$", cleaned):
         return ("handle", f"@{cleaned}")
@@ -157,7 +156,6 @@ def recency_cutoff(token: str | None, now: datetime | None = None) -> datetime |
     ref = now or datetime.now(timezone.utc)
     if normalized in RECENCY_DAYS:
         return ref - timedelta(days=RECENCY_DAYS[normalized])
-    # Also accept YYYY-MM-DD or full ISO8601 defensively
     try:
         dt = datetime.fromisoformat(token.replace("Z", "+00:00"))
         if dt.tzinfo is None:
