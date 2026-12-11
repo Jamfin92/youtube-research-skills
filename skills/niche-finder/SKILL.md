@@ -1,11 +1,11 @@
 ---
 name: niche-finder
-description: Use when the user wants new YouTube niche ideas, an untapped or faceless channel idea, or to twist or combine niches, ranked by opportunity. Requires the TubeLab MCP.
+description: Use when the user wants new YouTube niche ideas, an untapped or faceless channel idea, or to twist or combine niches, ranked by opportunity. Requires the youtube-research MCP.
 license: MIT
 metadata:
-  author: tubelab
+  author: self-hosted
   version: "5.1"
-  requires: tubelab-mcp
+  requires: youtube-research-mcp
 ---
 
 # Niche Finder
@@ -14,33 +14,31 @@ metadata:
 
 The product is new channel ideas, not a list of channels that already exist. Start from a deep sample of channels that are breaking out or already earning. Then bend what works: twist a format, merge two formats, or carry a format to an audience or topic where it is missing.
 
-**Without TubeLab:** no search by channel age, views per subscriber, ad status or revenue estimate, and no Content Authenticity filter. You find famous channels, not new ones beating their size.
+**Without the MCP:** no channel discovery filtered by views-to-subscribers ratio, median views, or outlier checks, so ideas default to already-famous channels.
 
 ## Workflow
 
-1. Clarify scope only if needed. If the user names a topic, add it as `query` to both presets. If the user names a language, use it instead of the preset languages.
-2. Run both presets below for 3 to 4 pages each. Page with `from` (0, 20, 40, 60) and keep every other setting the same. Each page is a paid channel search, so a full run is 6 to 8 searches.
-3. From the sample, pick high-quality channels and channels with a clear, repeatable format. Read the best ones, which is free. For a channel you did not read, a video's ratio is its views over the channel's average views. Fetch and view their thumbnails, and say so if one fails to load.
+1. Clarify scope only if needed. Ask for 1 to 3 seed topics or interests if none were named (open discovery without a query searches only your local SQLite index). If the user names a language, pass it as `language`.
+2. Run both channel search presets below across 2 to 3 topic angles. Page with `from_offset` if needed.
+3. From the sample, pick high-quality channels with a clear, repeatable format. Read the best ones with `get_channel` (which also inspects recent descriptions for monetization entities). Fetch and view their thumbnails, and say so if one fails to load.
 4. Turn them into new niches with one of the three moves in the Overview.
-5. For each idea, note one way it could earn beyond AdSense, such as sponsors, affiliates, a product or a community. Base it on the income methods TubeLab detected on the parent channels and on their audience's income tier and region. Both are on the hits.
-6. Rank the best 10 by opportunity, audience value, money and originality. Check the top 3 with one outlier search each, in the idea's language and over the last year. Count how many returned results closely match the idea, because the search total is capped and means nothing. When a checked idea is crowded, rank it lower and check the idea that takes its place, up to five checks in all. Say so for any top-3 idea left unchecked.
+5. For each idea, note one way it could earn beyond AdSense, such as sponsors, affiliates, a product or a community, based on description and SponsorBlock detections on the parent channels.
+6. Rank the best 10 by opportunity, audience value, money and originality. Check the top 3 with one `search_outliers` call each over the last year. Count how many returned results closely match the idea. When a checked idea is crowded, rank it lower and check the next idea, up to five checks in all. Say so for any top-3 idea left unchecked.
 
-Breakout channels, which are new channels doing better than their size:
+Breakout channels beating their size:
 
 ```json
-{ "publishedAtFrom": "semester", "joinedDateFrom": "year", "classificationQuality": "neutral",
-  "avgViewsToSubscribersRatioFrom": 1, "averageViewsFrom": 10000, "subscribersFrom": 100,
-  "language": ["en", "de", "fr"], "sortBy": "foundAt", "size": 20, "from": 0,
-  "excludeNiche": ["music", "song", "lofi", "movies", "breastfeeding", "lingerie", "transparent", "transparency", "clean", "haul"] }
+{ "query": ["{topic}"], "joined_date_from": "year", "avg_views_to_subscribers_ratio_from": 1.0,
+  "average_views_from": 10000, "subscribers_from": 100, "sort_by": "ratio", "size": 20, "from_offset": 0,
+  "exclude_niche": ["music", "song", "lofi", "movies", "lingerie", "haul", "kids", "news", "politics", "asmr"] }
 ```
 
-Cash cows, which are channels that already earn:
+Established channels with strong median demand:
 
 ```json
-{ "publishedAtFrom": "year", "classificationQuality": "neutral",
-  "monetizationAdsense": true, "revenueMonthlyEstimationFrom": 800, "subscribersFrom": 1000,
-  "language": ["en", "de", "fr"], "sortBy": "foundAt", "size": 20, "from": 0,
-  "excludeNiche": ["music", "song", "lofi", "movies", "breastfeeding", "lingerie", "transparent", "transparency", "clean", "haul", "kids", "news", "politic", "india", "pakistan", "arabic", "manufacturing", "nature", "islamic"] }
+{ "query": ["{topic}"], "median_views_from": 15000, "subscribers_from": 1000,
+  "videos_count_from": 10, "sort_by": "views", "size": 20, "from_offset": 0,
+  "exclude_niche": ["music", "song", "lofi", "movies", "lingerie", "haul", "kids", "news", "politics", "asmr"] }
 ```
 
 ## Output Format
@@ -66,7 +64,7 @@ Scores are judgment calls: High, Medium or Low.
 - **What it is:** {one sentence on the idea and its audience}
 - **Bent from:** [{channel}]({url}), {the move, in a few words}
 - **Proof:** [{title}]({video url}) · {views, ratio, date}
-- **Audience:** {the parent's audience estimate: age, gender, income tier, region}
+- **Audience:** {who watches, observed qualitatively from parent topics and comments; demographics are private to YouTube Studio}
 - **Audience already watches:** [{channel}]({url}) · [{title}]({video url}) · {views, ratio, date}
 - **Earns beyond AdSense:** {one sentence; say "AdSense only so far" when the parents show nothing else}
 - **Open check:** {top 3 only: how many returned results match the idea, with the closest one linked; leave this bullet out for the rest}
@@ -82,8 +80,8 @@ Scores are judgment calls: High, Medium or Low.
 
 ## Common Pitfalls
 
-- Do not drop `classificationQuality: "neutral"` from a preset, or the results fill with low-effort videos.
-- Do not trust ratios from channels with almost no subscribers, or huge views with almost no likes, which are usually paid. Do not trust the language tag either: it can call a Hindi or Urdu video English, so check the title and thumbnail.
-- Do not trust a parent channel's numbers alone. Many breakout parents are AI-made or tiny, with a few hundred subscribers. The hit says whether TubeLab detected AI. Borrow the format and say what the parent is.
+- Do not drop `exclude_niche` from a preset, or results fill with low-effort videos.
+- Do not trust ratios from channels with almost no subscribers, or huge views with almost no likes, which are usually paid. Check the title, thumbnail, and `defaultAudioLanguage`.
+- Do not trust a parent channel's numbers alone. Inspect thumbnails and transcripts to spot AI-made or tiny channels, and say what the parent is.
 - Do not move a format to a new audience on words alone. The audience must already watch the topic.
 - Do not suggest reupload, compilation or AI filler niches without warning that YouTube often demonetizes them.

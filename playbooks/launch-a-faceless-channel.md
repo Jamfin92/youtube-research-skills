@@ -11,6 +11,6 @@ Six skills in order, each feeding the next. Run the prompts one after another in
 | 5 | `video-ideation` | "Turn the strongest titles into video ideas for a new faceless channel in that niche." | about ten ideas, each with a twist and proof, ranked by potential and fit (a new channel has no formats of its own yet, so the other two sources carry it) |
 | 6 | `script-breakdown` | "Tear down the structure of the two strongest outliers you found, and give me a script skeleton for idea #1." | hook verbatim, typed beats with timestamps, layout, skeleton |
 
-Take the skeleton to TubeLab Scriptwriter or write the script yourself. Re-run step 3 monthly: formulas decay.
+Use the skeleton to write the script yourself or with your preferred writing workflow. Re-run step 3 monthly: formulas decay.
 
-Rules the chain relies on: `classificationQuality: "neutral"` throughout, and `"positive"` in step 4. Every number comes from a tool response. Everything cited is linked with a URL from tool data: videos, channels, moments, brands and products. A sponsor that was only heard links to the video moment. Estimates are bands. If a step says "thin signal", go back one step rather than forcing it.
+Rules the chain relies on: keep low-effort `exclude_keyword` / `exclude_niche` filters active throughout, and verify thumbnails visually in step 4. Every number comes from a tool response. Everything cited is linked with a URL from tool data: videos, channels, moments, brands and products. A sponsor that was only heard links to the video moment. Label unavailable private YouTube Studio fields clearly rather than guessing. If a step says "thin signal", go back one step rather than forcing it.

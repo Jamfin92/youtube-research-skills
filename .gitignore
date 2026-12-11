@@ -1,12 +1,22 @@
-node_modules/
 .DS_Store
+node_modules/
 *.log
-/tmp/
+.env
+.env.*
 
-# internal planning docs, not part of the published repo
-/plans/
-/reference/
+# Python / uv MCP server artifacts
+mcp-server/.venv/
+mcp-server/.pytest_cache/
+mcp-server/src/*.egg-info/
+**/__pycache__/
+*.pyc
+*.db
 
-# thumbnails saved by skills during a run are local working files, not published
+# Working files created when running skills locally
 examples/**/*.jpg
+examples/**/*.png
+!examples/audit-channel-risk/2026-11-thepaintexplainer.png
 /thumbnail-concepts/
+/watchlist/
+*.html
+!examples/**/*.html

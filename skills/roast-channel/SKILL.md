@@ -1,11 +1,11 @@
 ---
 name: roast-channel
-description: "Use when the user wants a YouTube channel roasted or analyzed, their own or anyone's: what works, what holds it back, what only it has, and what to change first. Requires the TubeLab MCP."
+description: "Use when the user wants a YouTube channel roasted or analyzed, their own or anyone's: what works, what holds it back, what only it has, and what to change first. Requires the youtube-research MCP."
 license: MIT
 metadata:
-  author: tubelab
+  author: self-hosted
   version: "6.1"
-  requires: tubelab-mcp
+  requires: youtube-research-mcp
 ---
 
 # Roast Channel
@@ -16,7 +16,7 @@ A blunt read of any channel. Its median views against its last few uploads show 
 
 The best videos usually rest on an asset only this creator has: a job, a life story, insider trust, credentials, a subculture they belong to, or a hard skill. YouTube also groups videos by who watches them together, so every channel has neighbours. The names, brands, tools and known ideas in a title or thumbnail are anchors: they tell YouTube which viewer to send. A hit with the wrong anchor can bring viewers the rest of the channel does not serve.
 
-**Without TubeLab:** no outliers for its audience, similar channels or audience estimate, so the channel is compared only with itself.
+**Without the MCP:** no computed outlier ratios or similar-channel benchmarks, so the channel is compared only with itself.
 
 ## Workflow
 
@@ -35,7 +35,7 @@ The best videos usually rest on an asset only this creator has: a job, a life st
 # 🔥 Channel Roast: [{channel}]({url})
 
 - **Diagnosis:** {one sentence, with numbers}
-- **Positioning:** {who it serves, with its audience estimate if a channel search returned the channel, and what it promises}
+- **Positioning:** {who it serves, observed from its titles, About text and comments, and what it promises}
 - **Against neighbours:** {its views per subscriber} against {the neighbours' median}, from {n} neighbours
 - **Assets:** {what only this channel has, and how many recent videos use it}
 
@@ -98,7 +98,7 @@ The best videos usually rest on an asset only this creator has: a job, a life st
 
 ## Common Pitfalls
 
-- Do not search without `publishedAtFrom` and `classificationQuality` at `"neutral"` or above, or the results fill with low-effort videos.
+- Do not search without `published_at_from` and default low-effort `exclude_keyword` filters, or the results fill with noise.
 - Do not assume the channel is the user's. Write about "the channel" unless the user says it is theirs.
 - Do not call fewer views a problem by itself. A healthy channel is a valid result.
 - Do not read a ratio of 1.0 as typical. Big hits pull the channel's mean up, so a median video sits below 1.0.

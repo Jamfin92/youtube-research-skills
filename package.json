@@ -1,8 +1,8 @@
 {
   "name": "youtube-research-skills",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
-  "description": "Agent skills for YouTube research, powered by the TubeLab MCP",
+  "description": "Agent skills for YouTube research, powered by a self-hosted local MCP server",
   "type": "module",
   "scripts": {
     "validate": "node scripts/validate-skills.mjs"

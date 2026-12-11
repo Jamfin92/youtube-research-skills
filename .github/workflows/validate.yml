@@ -6,7 +6,7 @@ on:
   pull_request:
 
 jobs:
-  validate:
+  validate-skills:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -15,3 +15,13 @@ jobs:
           node-version: 22
       - name: Validate skills (frontmatter, names, size, links, self-contained, no hard-coded dates)
         run: node scripts/validate-skills.mjs
+
+  test-mcp-server:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - name: Sync dependencies and run MCP server tests
+        run: |
+          uv sync --directory mcp-server --extra dev
+          uv run --directory mcp-server pytest -v

@@ -1,11 +1,11 @@
 ---
 name: comment-mining
-description: Use when the user wants to know what a YouTube audience asks, wants or complains about in the comments, in their own words. Requires the TubeLab MCP.
+description: Use when the user wants to know what a YouTube audience asks, wants or complains about in the comments, in their own words. Requires the youtube-research MCP.
 license: MIT
 metadata:
-  author: tubelab
+  author: self-hosted
   version: "5.2"
-  requires: tubelab-mcp
+  requires: youtube-research-mcp
 ---
 
 # Comment Mining
@@ -14,7 +14,7 @@ metadata:
 
 What the audience asks, objects to and wants next, in their own words. Likes are votes: a question with 900 likes is 900 people asking. Quotes stay word for word, and your reading of them goes on its own line.
 
-**Without TubeLab:** comments can still be read, but the videos are picked blind. No outlier ratio and no similar-channel search, so you miss what viewers ask on competitors' breakout videos.
+**Without the MCP:** comments can still be read elsewhere, but videos are picked blind without computed outlier ratios or similar-channel discovery.
 
 ## Workflow
 
@@ -54,7 +54,7 @@ What the audience asks, objects to and wants next, in their own words. Likes are
 
 ## Common Pitfalls
 
-- Do not search without `publishedAtFrom` and `classificationQuality` at `"neutral"` or above, or the results fill with low-effort videos.
+- Do not search without `published_at_from` and default low-effort `exclude_keyword` filters, or the results fill with noise.
 - Do not present a paraphrase as a quote.
 - Do not call something a theme unless it appears under 3 or more videos. Under one video, it is a reaction to that video.
 - Do not rank spam. Book promos and bots often collect many likes.

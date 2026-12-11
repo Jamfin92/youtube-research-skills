@@ -1,11 +1,11 @@
 ---
 name: niche-bending
-description: Use when the user wants to bend a proven YouTube format into a new market, starting from a channel they name or from channels that already earn. Requires the TubeLab MCP.
+description: Use when the user wants to bend a proven YouTube format into a new market, starting from a channel they name or from strong-performing channels. Requires the youtube-research MCP.
 license: MIT
 metadata:
-  author: tubelab
+  author: self-hosted
   version: "5.1"
-  requires: tubelab-mcp
+  requires: youtube-research-mcp
 ---
 
 # Niche Bending
@@ -14,25 +14,24 @@ metadata:
 
 A niche is a market plus a format. The market is what the audience cares about, such as history or football. The format is a repeatable package: a title pattern, a thumbnail layout and a structure, such as "Every {thing} explained". Niche bending carries a format that blew up in one market into another market or language. The content is new, and the format is proven. Never invent a niche. Not for ten niche ideas from a wide search (`niche-finder`).
 
-**Without TubeLab:** no search for channels that already earn, no revenue estimates, no outlier search to check a bend. Formats come from famous channels, and "open" stays unchecked.
+**Without the MCP:** no channel discovery by median views/ratio or outlier searches to verify whether a bend is open or crowded.
 
 ## Workflow
 
 1. Clarify scope only if needed. Start from the channel the user names, or else from channels that already earn. Bend into the user's market or language first, if they name one.
 2. With a channel, read it, which is free. Find the one to three formats behind its best videos by ratio: the title pattern with the slots marked, the thumbnail layout and the length. A format needs three or more videos that beat the channel's average.
-3. With no channel, run the preset below for one or two pages; page 2 is `from: 20`. Swap in the user's language if named, and change nothing else. Read the channels with the clearest repeatable format, and find their formats as in step 2. Note each one's revenue band and audience estimate from the hit.
+3. With no channel, run the preset below on 1 to 2 seed topics (or search the local SQLite index if already populated). Read the channels with the clearest repeatable format, and find their formats as in step 2. Note any detected monetization methods from their descriptions.
 4. View the thumbnail of every video you use, and say so if one fails to load.
 5. Bend each format into markets where its promise still makes sense and the audience is large. A new market is a different audience or another language, not a neighbouring topic.
 6. Check the best three bends with one outlier search each, in the bend's market and language, over the last year. Count the closely matching results, since the search total is capped, and set the status as the ranking legend says. Drop a crowded bend or bend it further. Say which bends went unchecked.
 7. Rank four to six bends by the format's strength at its source, the market's size, how early the bend is, and fit with the user's market. A few strong bends beat six forced ones.
 
-Cash cows, which are channels that already earn:
+Strong channels with proven demand:
 
 ```json
-{ "publishedAtFrom": "year", "classificationQuality": "neutral",
-  "monetizationAdsense": true, "revenueMonthlyEstimationFrom": 800, "subscribersFrom": 1000,
-  "language": ["en", "de", "fr"], "sortBy": "foundAt", "size": 20, "from": 0,
-  "excludeNiche": ["music", "song", "lofi", "movies", "breastfeeding", "lingerie", "transparent", "transparency", "clean", "haul", "kids", "news", "politic", "india", "pakistan", "arabic", "manufacturing", "nature", "islamic"] }
+{ "query": ["{seed topic}"], "median_views_from": 15000, "subscribers_from": 1000,
+  "videos_count_from": 10, "sort_by": "ratio", "size": 20, "from_offset": 0,
+  "exclude_niche": ["music", "song", "lofi", "movies", "lingerie", "haul", "kids", "news", "politics", "asmr"] }
 ```
 
 ## Output Format
@@ -64,7 +63,7 @@ Cash cows, which are channels that already earn:
 
 - **Format:** "{title pattern with slots}" · {thumbnail layout in a few words} · {usual length}
 - **Proof at the source:** {n} videos use this format · best: [{title}]({video url}) · {views, ratio, date}
-- **Source earns:** {monthly revenue band, as an estimate} · {its audience: age, gender, income tier, region}; only for a source found by search
+- **Source monetization:** {detected sponsors, affiliates, or products from descriptions, or "public revenue not available"}
 - **Why this market:** {one sentence}
 - **Already there:** {"nobody found", or [channel](url) · [title](video url) · views, ratio, date, or "crowded" with who}
 - **First titles:** "{title}" · "{title}" · "{title}"
@@ -80,7 +79,7 @@ Cash cows, which are channels that already earn:
 
 ## Common Pitfalls
 
-- Do not search without `publishedAtFrom` and `classificationQuality` at `"neutral"` or above, or the results fill with low-effort videos.
+- Do not search without `published_at_from` and default low-effort `exclude_keyword` / `exclude_niche` filters, or the results fill with noise.
 - Do not build on a hit the source never repeated. One lucky video proves a topic, not a format.
 - Do not copy the source's titles, artwork, characters or name. Keep only the structure, or the channel reads as a copy.
 - Do not bend into a market where the promise breaks. Ranking the worst deaths fits football legends, not kitchen gadgets.

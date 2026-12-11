@@ -1,11 +1,11 @@
 ---
 name: script-breakdown
-description: Use when the user wants to break down a YouTube video's hook, structure or beat sheet, see how the top videos in a niche or channel are built, or outline a new script. Requires the TubeLab MCP.
+description: Use when the user wants to break down a YouTube video's hook, structure or beat sheet, see how the top videos in a niche or channel are built, or outline a new script. Requires the youtube-research MCP.
 license: MIT
 metadata:
-  author: tubelab
+  author: self-hosted
   version: "5.2"
-  requires: tubelab-mcp
+  requires: youtube-research-mcp
 ---
 
 # Script Breakdown
@@ -14,7 +14,7 @@ metadata:
 
 How a video holds attention, mapped from its transcript into a structure the user can reuse. Strong videos cycle through promise, stakes, re-hooks and small payoffs before the final payoff. Showing where each one lands is the point. The hook is the exact first 30 seconds, quoted. Transcripts are free to read.
 
-**Without TubeLab:** you can break down a video you name, but not find which to study. No outlier ratio and no channel-size filter, so you copy big channels' scripts.
+**Without the MCP:** you can break down a named video, but not discover niche outliers with computed ratios and channel-size filters.
 
 ## Workflow
 
@@ -56,7 +56,7 @@ Hook 0:00 → Promise {m:ss} → ... → Call to action {m:ss}
 
 ## Common Pitfalls
 
-- Do not search without `publishedAtFrom` and `classificationQuality` at `"neutral"` or above, or the results fill with low-effort videos.
+- Do not search without `published_at_from` and default low-effort `exclude_keyword` filters, or the results fill with noise.
 - Do not pick videos by raw views. A high ratio shows the structure worked for that channel, not just that the channel is big.
 - Do not paraphrase the hook. The exact words are the finding.
 - Do not name a beat by its topic. Name what it does to keep the viewer watching.

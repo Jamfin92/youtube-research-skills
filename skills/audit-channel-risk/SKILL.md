@@ -1,11 +1,11 @@
 ---
 name: audit-channel-risk
-description: Use when the user wants to know whether a YouTube channel is at risk of being demonetized or terminated, with a score for each, the proof and what to fix first. Requires the TubeLab MCP.
+description: Use when the user wants to know whether a YouTube channel is at risk of being demonetized, audited against live YouTube monetization policies with proof and fixes. Requires the youtube-research MCP.
 license: MIT
 metadata:
-  author: tubelab
+  author: self-hosted
   version: "1.1"
-  requires: tubelab-mcp
+  requires: youtube-research-mcp
 ---
 
 # Audit Channel Risk
@@ -14,7 +14,7 @@ metadata:
 
 YouTube's [channel monetization policies](https://support.google.com/youtube/answer/1311392?hl=en) decide which channels keep monetization, and they change often. Check the channel against the live page on every run, never against memory.
 
-**Without TubeLab:** terminated channels vanish from YouTube and ad status is not public, so no similar-channel evidence exists. Termination risk cannot be scored, and demonetization rests on the guidelines alone.
+**Without the MCP:** you cannot bulk-read recent videos, thumbnails, and transcripts automatically; note also that terminated channels and private lost-AdSense dates are unavailable from public YouTube, so risk scoring rests on the live monetization policies and active peer comparison.
 
 ## Workflow
 
@@ -24,20 +24,16 @@ YouTube's [channel monetization policies](https://support.google.com/youtube/ans
    - its script could swap names and places with an earlier video's and still work, or repeats its entries. A shared intro or outro does not count.
    - its title has the shape used on over half the videos. Count shapes, not words.
 4. Note what already shows real people behind the channel: a real presenter on camera, and an About text naming who makes the videos.
-5. Run both searches below per channel, seeded with it, without the quality filter. Lost AdSense means `monetization.adsense` is false with a `monetizationChangedAt` date. False alone only means not monetized.
-6. Rate every hit but the channel itself from 0 to 100: titles first, then thumbnails for title matches, then scripts if still unsure. A close one, 60 or more, shares the title formula and subject, and the thumbnail style. A terminated channel's thumbnails load from `https://cdn.tubelab.net/vi/<id>.jpeg`.
-7. Score two risks from 0 to 100, where higher is riskier. Take the highest signal, never a sum. Under 30 is low 🟢, 30 to 59 is medium 🟡, and 60 or more is high 🔴.
-   - Termination: 15 points per close similar channel terminated, up to 100.
-   - Demonetization: the higher of two signals.
-     - Similar channels: 15 points per close one terminated or demonetized, up to 100.
-     - Guidelines: its worst section. A section scores 0 when at most two videos, or under a tenth, run into it, 60 when more do, and 100 when over half do. Drop it one level, 100 to 60 or 60 to 30, when the newest ten videos run into it at under half the older ones' rate.
-8. With several channels, compare them. A shared template, presenter or description block, or uploads minutes apart, link channels as one network.
+5. Check similar active channels with `search_related_channels` seeded with the channel to compare formatting and policy exposure. Note: `terminated: true` and `monetization_changed: true` are not available from public YouTube (the tool returns an explicit unavailable notice), so do not fabricate terminated-channel or lost-ads counts.
+6. Score demonetization risk from 0 to 100 based on the live guidelines check (where higher is riskier: under 30 is low 🟢, 30 to 59 is medium 🟡, and 60 or more is high 🔴):
+   - Guidelines: take the worst section. A section scores 0 when at most two videos, or under a tenth, run into it, 60 when more do, and 100 when over half do. Drop it one level, 100 to 60 or 60 to 30, when the newest ten videos run into it at under half the older ones' rate.
+   - Termination risk: mark as "not available (public YouTube removes terminated channels)" unless the user supplies known terminated peers to compare.
+7. With several channels, compare them. A shared template, presenter or description block, or uploads minutes apart, link channels as one network.
 
-Terminated, then lost AdSense:
+Similar active channels search:
 
 ```json
-{ "relatedChannelId": ["<channelId>"], "terminated": true, "publishedAtFrom": "year", "size": 40 }
-{ "relatedChannelId": ["<channelId>"], "monetizationChanged": true, "monetizationAdsense": false, "publishedAtFrom": "year", "size": 40 }
+{ "related_channel_id": "<channelId>", "size": 20 }
 ```
 
 ## Output Format
@@ -131,7 +127,7 @@ td,th{text-align:left;padding:10px 12px 10px 0;border-bottom:1px solid var(--lin
     <p>{what was found, one or two sentences, then how many of the newest ten videos still do it against the older ones, and whether that lowered the score}</p>
     {The next three only for a failed section.}
     <div class="vids">
-      <a href="{video url}"><img src="{thumbnail: the 320px mqdefault.jpg, or the TubeLab one for a terminated channel}" alt="">{title} · {views, ratio, date}</a> {up to three videos}
+      <a href="{video url}"><img src="{320px mqdefault.jpg thumbnail}" alt="">{title} · {views, ratio, date}</a> {up to three videos}
     </div>
     <blockquote>{the policy line it runs into, quoted from the page}</blockquote>
     <p><strong>Fix:</strong> {one sentence per thing to change}</p>
@@ -161,7 +157,7 @@ td,th{text-align:left;padding:10px 12px 10px 0;border-bottom:1px solid var(--lin
 </html>
 ```
 
-- File: save it as `channel-risk-{handle}.html` and open it, or make it an artifact.
+- File: save it as `channel-risk-{handle}.html` (do not auto-open in a browser without user confirmation). HTML-escape all interpolated YouTube strings (channel names, titles, quotes, URLs).
 - Chat: reply with only the two scores, the biggest risk and the file.
 - Language: plain words and short sentences. Say "similar channels" and "terminated".
 - Proof: every claim has its videos or channels under it, linked from IDs in the data.

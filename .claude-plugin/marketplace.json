@@ -1,14 +1,17 @@
 {
-  "name": "tubelab",
-  "description": "TubeLab plugins for YouTube research with Claude Code",
-  "owner": { "name": "TubeLab", "url": "https://tubelab.net" },
+  "name": "youtube-research-local",
+  "description": "Self-hosted YouTube research skills and local MCP server for Claude Code",
+  "owner": {
+    "name": "Jamfin92",
+    "url": "https://github.com/Jamfin92"
+  },
   "plugins": [
     {
       "name": "youtube-research",
       "source": "./",
-      "description": "YouTube research skills and six agency agents (niche scout, validator, trend analyst, script analyst, packaging team, monetization team) plus the TubeLab MCP server, registered on install.",
+      "description": "YouTube research skills, six agency agents, and a self-hosted local stdio MCP server (yt-dlp + youtube-transcript-api + SponsorBlock + optional YouTube Data API v3 + SQLite cache).",
       "category": "research",
-      "tags": ["youtube", "tubelab", "mcp", "research"]
+      "tags": ["youtube", "mcp", "research", "self-hosted"]
     }
   ]
 }

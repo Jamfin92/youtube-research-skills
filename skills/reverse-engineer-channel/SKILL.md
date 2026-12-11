@@ -1,25 +1,25 @@
 ---
 name: reverse-engineer-channel
-description: Use when the user wants to reverse engineer a YouTube channel into what works for it, from formats, title and thumbnail formulas, hook formulas and script structure to how it earns, plus what does not work. Requires the TubeLab MCP.
+description: Use when the user wants to reverse engineer a YouTube channel into what works for it, from formats, title and thumbnail formulas, hook formulas and script structure to how it earns, plus what does not work. Requires the youtube-research MCP.
 license: MIT
 metadata:
-  author: tubelab
+  author: self-hosted
   version: "6.4"
-  requires: tubelab-mcp
+  requires: youtube-research-mcp
 ---
 
 # Reverse Engineer Channel
 
 ## Overview
 
-One channel taken apart into formulas the user can reuse. A formula is a pattern, not a quote: a title with its slots, a thumbnail as its parts. Reads are free; two searches add the rest. Not for what holds a channel back (`roast-channel`).
+One channel taken apart into formulas the user can reuse. A formula is a pattern, not a quote: a title with its slots, a thumbnail as its parts. Not for what holds a channel back (`roast-channel`).
 
-**Without TubeLab:** no audience estimates, AdSense status or detected revenue methods, and no similar-channel search to show whether a formula wins beyond this channel.
+**Without the MCP:** no computed outlier ratios, SponsorBlock/description monetization extraction, or similar-channel outlier checks to show whether a formula wins beyond this channel.
 
 ## Workflow
 
 1. If the user names their own channel or market, aim learnings at it.
-2. Read the channel's long-form list and its Shorts. The list holds the latest 120; read a video for its exact date. Look it up by handle in a channel search for audience, AdSense, RPM and revenue methods.
+2. Read the channel's long-form list (`get_channel`) and its Shorts (`get_channel_shorts`). Read key videos with `get_video` for exact dates, descriptions, and SponsorBlock segments.
 3. Find the outliers: videos with at least twice the list's average views, or the three highest. Split the list into up to ten blocks and compare median views. A turning point is a lasting jump or fall in the median after something changed.
 4. View every thumbnail, on numbered contact sheets.
 5. Group the videos into formats: ideas that can be remade with a twist, even if used once. Count how many of its videos beat their neighbours, the median of their own block, as older videos had longer to gain views. Rank videos the same way.
@@ -117,7 +117,7 @@ A video beats its neighbours when it has more views than the median of the video
 |---|---|---|
 | {product, merch, newsletter, course, membership, community, app, sponsor or affiliate: check each} | [{offer or brand}]({url}) | [{title}]({video or moment url}) · {in the description, or said in the video} |
 
-- **Audience and ads (estimates):** {age, gender, income tier, region} · AdSense {on or off} · RPM {band}
+- **Audience and ads:** not available (private to YouTube Studio)
 - **Not found:** {the methods looked for and not seen}
 
 ## 🧠 Learnings

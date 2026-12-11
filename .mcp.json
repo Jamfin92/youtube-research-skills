@@ -1,8 +1,14 @@
 {
   "mcpServers": {
-    "tubelab": {
-      "type": "http",
-      "url": "https://public-api.tubelab.net/mcp"
+    "youtube-research": {
+      "type": "stdio",
+      "command": "uv",
+      "args": [
+        "run",
+        "--directory",
+        "mcp-server",
+        "youtube-research-mcp"
+      ]
     }
   }
 }

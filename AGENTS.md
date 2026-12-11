@@ -1,6 +1,6 @@
 # Agent routing guide
 
-This repository is a set of Agent Skills for YouTube research on top of the TubeLab MCP. Skills live in `skills/<name>/SKILL.md`. Read the one that matches the ask, then follow it. `skills/tubelab-mcp` is the data layer every workflow skill names; load it when a tool call fails, returns nothing, or you are unsure which filter to use.
+This repository is a set of Agent Skills for YouTube research on top of our self-hosted `youtube-research-mcp` server (`mcp-server/`). Skills live in `skills/<name>/SKILL.md`. Read the one that matches the ask, then follow it. `skills/youtube-research-mcp` is the data layer every workflow skill names; load it when a tool call fails, returns nothing, or you are unsure which filter to use.
 
 ## Which skill for which ask
 
@@ -23,7 +23,7 @@ This repository is a set of Agent Skills for YouTube research on top of the Tube
 | Find sponsors for my channel, who could sponsor me, which brands should I pitch, who sponsors channels in this niche, affiliate programs for my channel (the creator's side) | `sponsor-prospecting` |
 | Find creators to sponsor for our product, which channels should we sponsor, creator prospect list, match creators to a buyer (the brand's side) | `creator-prospecting` |
 | Watch a niche, which channels broke out since last run, scheduled digest | `niche-watchlist` |
-| How do TubeLab tools work, which filter, credits, REST | `tubelab-mcp` |
+| How do `youtube-research-mcp` tools work, filters, local SQLite cache, optional `YOUTUBE_API_KEY` | `youtube-research-mcp` |
 
 Ordered chains for common jobs live in `playbooks/` (run the whole agency, launch a faceless channel, monthly client report).
 
@@ -42,27 +42,24 @@ The plugin ships six agents in `agents/`, one per role. Each loads the skills be
 
 ## Rules every skill follows
 
-1. Always set `publishedAtFrom` (tokens: `month`, `trimester`, `semester`, `year`). Widen one step at a time and say so. A lookup by handle is the exception: it takes no other filter. The sponsor search and the niche analysis also leave it out, because on channels it keeps only those that started since then.
-2. Content Authenticity is never off: `classificationQuality` at `"neutral"` or above for niches, outliers, ideation and titles; `"positive"` for anything thumbnail-related. Never drop it to widen a thin result. `niche-watchlist`, `audit-channel-risk` and `reverse-engineer-niche` are the exceptions: the watchlist's saved search, the audit's similar channel searches and reverse-engineer-niche's two risk searches leave the filter out.
-3. Rank by `averageViewsRatio`, not raw views. Show both.
+1. Always set `published_at_from` using recency tokens (`week`, `month`, `trimester`, `semester`, `year`), never hard-coded ISO dates. Widen one step at a time and say so. Leave `published_at_from` off handle lookups, `search_sponsors`, and `analyze_niche`.
+2. Keep quality hygiene on: keep low-effort `exclude_keyword` / `exclude_niche` filters active, drop Shorts unless studying Shorts, and verify quality visually from thumbnails and titles.
+3. Rank by `averageViewsRatio`, not raw views. Show both alongside subscriber counts.
 4. Every finding carries its proof from a tool response: channel (handle) · video title verbatim · views · ratio · date. Invent nothing.
 5. Link everything you cite: videos, channels, moments, brands and products. Use a URL from tool data, never a guessed one. A sponsor that was only heard links to the video moment where it was said.
 6. Look at the thumbnail of every video you analyze. Fetch the image from its link and open it.
-7. Revenue, RPM and audience are estimates. Present as bands, labelled.
-8. Searches and niche analyses cost credits. Channel, video, transcript and comment reads are free. Search to find candidates, and read to understand them. Most skills use two to six searches, and do not page through a paid search. Two skills go deeper, because the sample is the product: `niche-finder` pages its two channel searches 3 to 4 pages deep, and `reverse-engineer-niche` uses up to 15 searches without paging.
-9. Write reports in plain language. Use short, full sentences, not dense or telegraphic notes, and no jargon. A reader who is not a YouTube strategist should understand every line on first read.
-10. End with the artifact laid out in the skill's "Output Format" section.
-11. If TubeLab is not connected, say so before you start. Quote the skill's "Without TubeLab" line, name the parts of the report that will be weaker or missing, and write "not available" where a number is missing. Never fill a gap with a guess.
+7. Never fabricate private YouTube Studio fields (audience demographics, AdSense status, lost-ads dates, RPM bands, or terminated channels). Write `"not available"` where public data cannot provide a figure.
+8. All local MCP calls are free, but pace requests sensibly to avoid YouTube rate limiting. Reuse cached channel reads in the local SQLite index (`~/.local/share/youtube-research-mcp/index.db`).
+9. Write reports in plain language. Use short, full sentences, not dense or telegraphic notes, and no jargon.
+10. End with the artifact laid out in the skill's "Output Format" section. Always HTML-escape interpolated YouTube strings in HTML reports, and do not auto-open local HTML files or arbitrary third-party offer URLs without user confirmation.
+11. If the `youtube-research` MCP is not connected, say so before you start. Quote the skill's "Without the MCP" line, name what is missing, and write `"not available"` where a number is missing.
 
-## Connecting the MCP
+## Connecting the local MCP
 
-- Claude Code: this repo is a plugin; `.mcp.json` registers `https://public-api.tubelab.net/mcp` and the first call opens OAuth. Or `claude mcp add --transport http tubelab https://public-api.tubelab.net/mcp`.
-- Claude.ai, Claude Desktop: the TubeLab connector (https://claude.ai/directory/tubelab), OAuth.
-- ChatGPT and Codex: the TubeLab app (https://chatgpt.com/plugins/plugin_asdk_app_6ab3980fb1488191a9b26b3f59efd90b), OAuth.
-- Grok Bot: ask the Bot to add the MCP server by URL, then paste or point it at a `SKILL.md` and ask it to save it as a skill; Grok Build: `/mcps` modal, skills in `.grok/skills/` or `~/.grok/skills/`.
-- Cursor, others: API key as `Authorization: Bearer <key>` (Pro plan). Setup: https://tubelab.net/docs/api/mcp-server
-- No MCP: the REST reference at https://tubelab.net/docs/skill.md.
+- **Claude Code / local clients:** `.mcp.json` registers `uv run --directory mcp-server youtube-research-mcp` over stdio.
+- **First-time setup:** run `uv sync --directory mcp-server` once so dependencies are installed into `mcp-server/.venv`.
+- **Optional acceleration:** export `YOUTUBE_API_KEY` to enable YouTube Data API v3 for faster search, exact `joinedDate`, and comment pagination. Without it, the server runs locally via `yt-dlp`, `youtube-transcript-api`, SponsorBlock, and YouTube RSS.
 
 ## Repo conventions for contributors
 
-See `CONTRIBUTING.md`. Each workflow skill is one self-contained `SKILL.md` with the sections Overview · Workflow · Output Format · Common Pitfalls. No skill has a `references/` folder; the full API reference lives at https://tubelab.net/docs/skill.md. Keep it simple, do not over-engineer, Conventional Commits (`type(scope): subject`). Run `node scripts/validate-skills.mjs` before opening a PR.
+See `CONTRIBUTING.md`, `SOURCE.md`, and `UPSTREAM-REVIEW.md`. Each workflow skill is one self-contained `SKILL.md` with the sections Overview · Workflow · Output Format · Common Pitfalls. Run `node scripts/validate-skills.mjs` and `uv run --directory mcp-server pytest` before committing.

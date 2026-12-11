@@ -1,11 +1,11 @@
 ---
 name: thumbnail-concepts
-description: Use when the user wants thumbnail concepts or images for a YouTube video, or to see which thumbnails work in a niche. Requires the TubeLab MCP.
+description: Use when the user wants thumbnail concepts or images for a YouTube video, or to see which thumbnails work in a niche. Requires the youtube-research MCP.
 license: MIT
 metadata:
-  author: tubelab
+  author: self-hosted
   version: "5.1"
-  requires: tubelab-mcp
+  requires: youtube-research-mcp
 ---
 
 # Thumbnail Concepts
@@ -14,12 +14,12 @@ metadata:
 
 Three thumbnail concepts for one video. A strong thumbnail joins what the viewer already cares about with what is new in this video. So study 50 or more thumbnails across both, and combine one pattern from each into every concept.
 
-**Without TubeLab:** no outlier ratio and no Content Authenticity filter. You study the most-viewed thumbnails, which show channel size and low-effort bait, not what earned the click.
+**Without the MCP:** no computed outlier ratios or low-effort exclusions, so you study big channels' normal videos rather than what earned the click.
 
 ## Workflow
 
 1. Clarify scope only if needed. Split the video into two plain lines: its unique angle and the familiar problem. With only a niche and no video, search the niche from two angles instead. If the user wants a title too, follow `title-formulas` first and design for the chosen title, so the thumbnail shows what the title leaves out.
-2. Run two outlier searches: one for videos with the unique angle, wherever they are, and one for videos on the familiar problem. Ask each for 40 results, the largest page, which costs the same as 20. Add outliers already found in this conversation, if they meet the quality floor in Common Pitfalls.
+2. Run two outlier searches: one for videos with the unique angle, wherever they are, and one for videos on the familiar problem. Ask each for up to 40 results and reuse outliers already found in this conversation.
 3. View every thumbnail, 50 or more in all. Numbered contact sheets are the quickest way. Leave out the user's own video, and say if a thumbnail fails to load.
 4. Keep only the thumbnails worth analysing, up to six in each set. A keeper has a clear idea you could reuse: a composition, a prop, a gesture, a word or a visual trick. Drop the plain ones, such as a face beside the title's words, a stock photo or a podcast frame. View each keeper again on its own, at a larger size.
 5. Before designing anything, write down what works in each set of keepers. Note compositions (how the frame is arranged, the shot, where people and objects sit) and details that pull the eye. Count how many thumbnails in that set use each pattern.
@@ -76,9 +76,9 @@ Three thumbnail concepts for one video. A strong thumbnail joins what the viewer
 
 ## Common Pitfalls
 
-- Do not search without `publishedAtFrom` and `classificationQuality` at `"positive"`. Viral thumbnails on low-effort channels teach the wrong lesson. Widen the dates, never the floor.
+- Do not search without `published_at_from` and default low-effort `exclude_keyword` filters, and drop low-effort bait thumbnails by eye.
 - Do not write generic pattern notes such as "high contrast" or "show emotion". Name the exact prop, gesture, word or framing you saw, and where.
 - Do not describe a thumbnail you have not viewed, or cite one without showing it.
 - Do not let the thumbnail text repeat the title.
-- Do not keep the face by default. Count faceless channels among the hits, by TubeLab's flag, and say so if they win.
+- Do not keep the face by default. Count faceless channels among the hits visually on the thumbnails, and say so if they win.
 - Do not generate a real person's face. Leave a place in the prompt for a real photo of them.

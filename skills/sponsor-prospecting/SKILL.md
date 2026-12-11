@@ -1,11 +1,11 @@
 ---
 name: sponsor-prospecting
-description: Use when the user wants to find sponsors for their YouTube channel, with the brands already paying channels like theirs and a pitch for each, or who sponsors a niche. Requires the TubeLab MCP.
+description: Use when the user wants to find sponsors for their YouTube channel, with the brands already paying channels like theirs and a pitch for each, or who sponsors a niche. Requires the youtube-research MCP.
 license: MIT
 metadata:
-  author: tubelab
+  author: self-hosted
   version: "2.0"
-  requires: tubelab-mcp
+  requires: youtube-research-mcp
 ---
 
 # Sponsor Prospecting
@@ -16,13 +16,13 @@ Sponsor prospects a creator can pitch today: brands that already pay channels li
 
 Not for a brand choosing creators to sponsor (`creator-prospecting`) or the whole revenue plan (`revenue-maxxing`).
 
-**Without TubeLab:** no brand counts across similar channels, detected sponsors or audience estimates, so the list comes from reading descriptions one channel at a time.
+**Without the MCP:** no automated sponsor/affiliate scanning across similar channels' descriptions and SponsorBlock segments, so every channel must be inspected manually.
 
 ## Workflow
 
 1. Clarify scope only if needed: the channel or the niche, any product the creator sells, and brands it refuses. Default to sponsors and affiliate programs.
-2. With a channel, search for it by its @handle alone: only a search hit carries its audience estimate and detected brands. Read its About and recent video descriptions: what it already recommends, sells and argues against. Note three to five recent videos a sponsor read could sit in.
-3. List the brands sponsoring channels like this one: its niche words, subscribers from about a third to three times its own, and its audience region and income where known. Drop the audience filters if the list comes back thin. List affiliate programs the same way. With no channel, use the niche words only, and keep no size band.
+2. With a channel, read it with `get_channel` (which inspects recent descriptions and SponsorBlock segments for brands, affiliates, and products). Read its About and recent video descriptions: what it already recommends, sells and argues against. Note three to five recent videos a sponsor read could sit in.
+3. List the brands sponsoring channels like this one with `search_sponsors` (`detection_type: "sponsored"`), seeded with the channel or its niche words and subscribers from about a third to three times its own. List affiliate programs the same way (`detection_type: "affiliate"`). With no channel, use the niche words only, and keep no size band.
 4. The top brands can miss a relevant small one, so read four or five peers' recent descriptions too.
 5. For each brand worth pitching, open one or two of its example channels: their size, and a recent video with the sponsor read or link. Expect three searches and about 30 reads.
 6. Rule out brands that compete with the creator's product, that its videos argue against, or that appear only on channels far bigger than it. Brands it already works with are renewals, not pitches.
@@ -35,8 +35,8 @@ Not for a brand choosing creators to sponsor (`creator-prospecting`) or the whol
 # 🤝 Sponsor Prospects: {channel or niche}
 
 - **Pitch first:** {brand, and why in one sentence}
-- **Channel:** [{channel}]({url}) · {subscribers} · {median views} median views · audience mostly {region} and {income tier}, as an estimate
-- **Sample:** brands counted on {topic} channels of {size band}, {audience filters, or "no audience filter"}
+- **Channel:** [{channel}]({url}) · {subscribers} · {median views} median views · audience demographics not available (private to YouTube Studio)
+- **Sample:** brands counted on {topic} channels of {size band}
 - **Already works with:** {linked brands found on the channel, or "none found"}
 
 ## 🏆 Brands to Pitch
@@ -76,7 +76,7 @@ Paid per sale, not per video. The easiest first deal for a small channel.
 
 ## Common Pitfalls
 
-- Do not set a recency filter on the brand lists: on channels it keeps only those that started since then. Keep `classificationQuality` at `"neutral"` or above.
+- Do not set a recency filter on `search_sponsors`. Keep low-effort `exclude_niche` filters active.
 - Do not read a count as market share, or a missing brand as absent. Counts are minimums from the channels checked so far.
 - Do not lead with brands seen only on much bigger channels. Say what size they pay, and start with brands already paying channels this size.
 - Do not call an affiliate program a sponsor. It pays per sale, so label it.

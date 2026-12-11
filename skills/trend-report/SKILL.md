@@ -1,11 +1,11 @@
 ---
 name: trend-report
-description: Use when the user wants to know what works now in a YouTube niche, why a video blew up, which hooks to copy, or a trend report. Requires the TubeLab MCP.
+description: Use when the user wants to know what works now in a YouTube niche, why a video blew up, which hooks to copy, or a trend report. Requires the youtube-research MCP.
 license: MIT
 metadata:
-  author: tubelab
+  author: self-hosted
   version: "5.1"
-  requires: tubelab-mcp
+  requires: youtube-research-mcp
 ---
 
 # Trend Report
@@ -14,14 +14,14 @@ metadata:
 
 A dated report on what is winning in a niche right now. Rank winners by ratio, because a video that beats its own channel's average says more than a big view count. A pattern needs three winners from different channels. To explain why one video blew up, compare it with its channel's normal videos.
 
-**Without TubeLab:** a plain search ranks by views, so the report lists big channels' normal videos. No outlier ratio, no small-channel filter, and no trending formulas or click triggers.
+**Without the MCP:** a plain search ranks by raw views, so the report lists big channels' normal videos without outlier ratios, small-channel filters, or extracted title formulas.
 
 ## Workflow
 
 1. Clarify scope only if needed. Default to the last month. If given a channel, use its own videos as the baseline for the top finding, not as winners.
 2. Search for outliers. Run one search as is, and one limited to channels under 100K subscribers, where the format explains the win and the channel's size does not. Keep at most 2 winners per channel. Two or three searches are enough.
-3. Quote each top winner's opening from its transcript, word for word. If there is no transcript, give no hook. Fetch and view each winner's thumbnail, and say so if one fails to load.
-4. Work out the winning patterns: the topics, the title formulas written with bracketed slots, how the hooks open, and the emotional triggers, each with what shows it. Then search the niche's trending title formulas once, in English only. Where a winner uses one, give its video count, average ratio and click triggers.
+3. Quote each top winner's opening from its transcript (`max_seconds: 45`), word for word. If there is no transcript, give no hook. Fetch and view each winner's thumbnail, and say so if one fails to load.
+4. Work out the winning patterns: the topics, the title formulas written with bracketed slots, how the hooks open, and the emotional triggers, each with what shows it. Then extract the niche's recurring title formulas with `search_trending_formats`. Where a winner uses one, give its video count, average ratio and click triggers.
 5. If given a channel, say in one or two sentences what it should lean into and what to add, citing a winner. Then write about six video ideas, each with one line on what it does and a suggested opening line.
 
 ## Output Format
@@ -66,7 +66,7 @@ A dated report on what is winning in a niche right now. Rank winners by ratio, b
 
 ## Common Pitfalls
 
-- Do not search without `publishedAtFrom` and `classificationQuality` at `"neutral"` or above, or the results fill with low-effort videos.
+- Do not search without `published_at_from` and default low-effort `exclude_keyword` filters, or the results fill with noise.
 - Do not promise the user a small channel's multiple. It proves a format, not an expected result.
 - Do not count videos for another audience or language, the user's sister channels, or paid placements (huge views, almost no likes) as winners. The language tag can call a Hindi or Urdu video English, so check the title and thumbnail.
 - Do not copy a winner's title. Keep what made it work and change the topic.
