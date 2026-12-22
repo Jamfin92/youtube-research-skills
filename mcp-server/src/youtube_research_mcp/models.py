@@ -12,6 +12,15 @@ VIDEO_ID_RE = re.compile(r"^[A-Za-z0-9_-]{11}$")
 CHANNEL_ID_RE = re.compile(r"^UC[A-Za-z0-9_-]{20,26}$")
 HANDLE_RE = re.compile(r"^@[A-Za-z0-9._-]{2,60}$")
 
+_YOUTUBE_HOSTS: frozenset[str] = frozenset(
+    {"youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com"}
+)
+_YOUTUBE_VIDEO_HOSTS: frozenset[str] = _YOUTUBE_HOSTS | frozenset(
+    {"youtube-nocookie.com", "www.youtube-nocookie.com"}
+)
+_YOUTU_BE_HOSTS: frozenset[str] = frozenset({"youtu.be", "www.youtu.be"})
+_CHANNEL_PATH_SEGMENT_RE = re.compile(r"^[A-Za-z0-9._@-]{1,100}$")
+
 RECENCY_DAYS: dict[str, int] = {
     "week": 7,
     "month": 30,
@@ -54,15 +63,17 @@ def parse_video_id(raw: str) -> str:
         return value
 
     parsed = urlparse(value)
-    host = (parsed.netloc or "").lower()
+    if parsed.scheme not in {"http", "https"} or parsed.username or parsed.password or parsed.port is not None:
+        raise ValueError(f"Could not extract a valid 11-character YouTube video ID from: {raw!r}")
+    host = (parsed.hostname or "").lower()
     path = parsed.path or ""
 
-    if host in {"youtu.be", "www.youtu.be"}:
+    if host in _YOUTU_BE_HOSTS:
         candidate = path.strip("/").split("/")[0]
         if VIDEO_ID_RE.match(candidate):
             return candidate
 
-    if "youtube.com" in host or "youtube-nocookie.com" in host:
+    if host in _YOUTUBE_VIDEO_HOSTS:
         qs = parse_qs(parsed.query)
         if "v" in qs and qs["v"] and VIDEO_ID_RE.match(qs["v"][0]):
             return qs["v"][0]
@@ -75,12 +86,14 @@ def parse_video_id(raw: str) -> str:
 
 
 def normalize_channel_ref(raw: str) -> tuple[str, str]:
-    """Normalize a channel ID, @handle, or URL into (kind, value).
+    """Normalize a channel ID, @handle, or YouTube channel URL into (kind, value).
 
     Returns one of:
       ("id", "UC...")
       ("handle", "@name")
       ("url", "https://www.youtube.com/...")
+
+    Rejects non-YouTube hosts, userinfo, and custom ports to prevent SSRF.
     """
     value = raw.strip()
     if not value:
@@ -94,13 +107,27 @@ def normalize_channel_ref(raw: str) -> tuple[str, str]:
 
     if value.startswith("http://") or value.startswith("https://"):
         parsed = urlparse(value)
+        host = (parsed.hostname or "").lower()
+        if (
+            host not in _YOUTUBE_HOSTS
+            or parsed.username is not None
+            or parsed.password is not None
+            or parsed.port is not None
+        ):
+            raise ValueError(f"Unsupported or non-YouTube channel URL: {raw!r}")
         parts = [p for p in (parsed.path or "").split("/") if p]
         if parts:
-            if parts[0].startswith("@"):
+            if parts[0].startswith("@") and HANDLE_RE.match(parts[0]):
                 return ("handle", parts[0])
             if len(parts) >= 2 and parts[0] == "channel" and CHANNEL_ID_RE.match(parts[1]):
                 return ("id", parts[1])
-        return ("url", value)
+            if (
+                len(parts) >= 2
+                and parts[0] in {"c", "user"}
+                and _CHANNEL_PATH_SEGMENT_RE.match(parts[1])
+            ):
+                return ("url", f"https://www.youtube.com/{parts[0]}/{parts[1]}")
+        raise ValueError(f"Unsupported YouTube channel URL path: {raw!r}")
 
     cleaned = re.sub(r"^@", "", value)
     if re.match(r"^[A-Za-z0-9._-]{2,60}$", cleaned):
